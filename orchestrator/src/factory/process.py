@@ -3,13 +3,26 @@ import signal
 import subprocess
 import tempfile
 import time
-from contextlib import nullcontext, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from typing import NamedTuple
 
 NEUTRAL_STRIPPED_ENV = (
     "VIRTUAL_ENV", "GIT_DIR", "GIT_WORK_TREE",
     "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
 )
+
+
+@contextmanager
+def reaped_on_error(process: subprocess.Popen):
+    """On any error, kill the process's leader and wait for it, so a failure before the body's own wait
+    (a record that cannot be written) never leaves an unreaped child. The pid is still unreaped, so it cannot
+    have been reused, and both calls are no-ops once the process has been waited on."""
+    try:
+        yield
+    except BaseException:
+        process.kill()
+        process.wait()
+        raise
 
 
 def _kill(pid: int) -> None:
@@ -63,7 +76,9 @@ def run_to_exit(
             argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=sink, stderr=sink, start_new_session=True,
         )
         timed_out = False
-        with (tracker.launched(process.pid, launched_after, time.time()) if tracker else nullcontext()):
+        with reaped_on_error(process), (
+            tracker.launched(process.pid, launched_after, time.time()) if tracker else nullcontext()
+        ):
             try:
                 process.wait(timeout=timeout_s)
             except subprocess.TimeoutExpired:
