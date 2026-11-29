@@ -29,6 +29,14 @@ dev = [
 [tool.pytest.ini_options]
 addopts = "--strict-markers"
 markers = ["smoke: a fast subset, one or two tests per core seam; run with `pytest -m smoke`"]
+# A deprecation fails the test that triggers it, and so does a leaked file, process or connection
+# (its ResourceWarning comes from __del__, which pytest reports as an unraisable exception).
+filterwarnings = [
+    "error::DeprecationWarning",
+    "error::PendingDeprecationWarning",
+    "error::ResourceWarning",
+    "error::pytest.PytestUnraisableExceptionWarning",
+]
 
 [tool.ruff]
 src = ["src", "tests"]

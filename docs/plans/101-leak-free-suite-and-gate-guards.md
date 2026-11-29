@@ -84,6 +84,8 @@ after the tests.
 7. **Warnings guard.**
    - **Soak first:** at least 5 random-order xdist runs and 2 serial random runs with `-W error`, all clean.
      Record the seeds here.
+     - Done after cycle 6, all 3342 passed: xdist seeds 464769748, 385399862, 247694717, 740612694, 328951281;
+       serial seeds 573075936, 65630464.
    - **Red:** `tests/test_warning_guards.py` runs `sys.executable -m pytest -p no:cacheprovider -p no:randomly
      -c <abs pyproject> --rootdir <tmp>` on a temp test file.
      - The pyproject path is `Path(__file__).parents[1] / "pyproject.toml"`.
