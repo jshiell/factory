@@ -185,3 +185,7 @@ Step 0 (`skillspike/run3.sh`, same setup, one run each):
   skill and agent under that name, so a selection beside it would select nothing and only hide the mistake.
   Finding 5: agents are still selected by filename (`agents/<name>.md`, the file that is copied); the README says
   the agent is then called by its frontmatter `name`.
+- Step 3 (`1b7fe61`): `manifest_name(directory)` (manifest `name`, else the directory name) lives in
+  `plugin_digest.py`, which the plan named only for digests, because `settings.py` and assembly both need it.
+  `settings.py` imports `GRILLING_PLUGIN_DIR` from `plan_task.py` (no import cycle). Also refuses a symlinked
+  `skills` or `agents` directory, which the plan's per-file checks implied but did not list.
