@@ -4,7 +4,7 @@ A personal "agentic software factory": a small Python orchestrator that takes a 
 [Claude Code](https://claude.com/claude-code) agents (`claude -p`) through **plan → review → implement → verify → audit → merge**,
 with a human approving the plan and the merge (in the web UI).
 
-It is a learning project, built plan by plan (`docs/plan-N.md`, one per increment), test-first. The point is to find out how far you
+It is a learning project, built plan by plan (`docs/plans/<n>-<slug>.md`, one per increment; plans 1–99 are `<n>.md`), test-first. The point is to find out how far you
 can trust unattended agents when every step is sandboxed, every result is checked by something that is not the agent, and the
 only things that need a person are the two decisions that matter: *is this the right plan* and *should this land on main*.
 
@@ -426,7 +426,7 @@ cd orchestrator && uv run pytest -q -m smoke  # 26 tests, ~6s: one or two per co
 cd target && uv run pytest -q
 ```
 
-Work follows the plan-per-increment flow in `docs/`: spike → `plan-N.md` → independent plan review → red/green/commit per behaviour.
+Work follows the plan-per-increment flow in `docs/plans/`: spike → plan → independent plan review → red/green/commit per behaviour.
 Anything that needs a terminal, nono, the network or the home directory is covered by a throwaway script in `spike/` that you run by hand.
 
 ### Web UI pages
@@ -440,5 +440,5 @@ Anything that needs a terminal, nono, the network or the home directory is cover
 |---|---|
 | `orchestrator/` | The factory: a Python 3.14 package, CLI `factory`; the standard library plus `httpx2`, `jinja2`, `starlette` and `uvicorn` for the server; ~3300 tests |
 | `target/` | A tiny Python project (`calc`) the agents work on. Replace it with any `uv` + `pytest` project. To work in it, set `project_subdir = "target"` in `.factory/factory.toml` (the default is the repo root) |
-| `docs/` | One `plan-N.md` per increment (decisions, cycles, reviewer findings) and `spike-findings.md` (what was measured, known gaps) |
+| `docs/` | `plans/`, one plan per increment (decisions, cycles, reviewer findings), and `spike-findings.md` (what was measured, known gaps) |
 | `spike/` | Throwaway probes and end-to-end scripts. Not production code; several make real API calls or need a terminal |

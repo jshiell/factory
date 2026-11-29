@@ -21,7 +21,7 @@ that; `probe.py` and `run_one.py` need only `python`).
 
 ## Scripts
 
-Plan numbers refer to `docs/plan-<n>.md`. "TTY" means it prompts y/N and needs a real terminal.
+Plan numbers refer to `docs/plans/<n>.md` (`<n>-<slug>.md` from plan 100). "TTY" means it prompts y/N and needs a real terminal.
 
 ### $0 (no API calls)
 
