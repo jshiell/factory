@@ -38,6 +38,7 @@ from factory.settings import (
 from factory.sqlite_ledger import SqliteLedger
 from factory.sqlite_process_records import SqliteProcessRecords
 from factory.sqlite_store import SqliteTaskStore
+from factory.stage_plugins import assemble
 from factory.stages import Deps, build_stages, gate_sandbox_for
 from factory.task import Task
 from factory.textsafe import escape_control
@@ -236,6 +237,7 @@ def _server_client(settings: Settings) -> ServerClient:
 
 
 def build_context(settings: Settings, repo: str | None = None) -> Context:
+    settings = assemble(settings)
     settings.state_dir.mkdir(parents=True, exist_ok=True)
     store, ledger = SqliteTaskStore(settings.db_path), SqliteLedger(settings.db_path)
     runner = agent_runner(settings, settings.project_subdir, records=SqliteProcessRecords(settings.db_path))

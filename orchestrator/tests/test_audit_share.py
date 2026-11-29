@@ -35,6 +35,18 @@ def test_the_shareable_meta_names_plugins_by_directory_name_and_hashes_the_promp
     assert (meta["corpus_hash"], meta["runs"], meta["complete"], meta["prompt_hash"]) == ("c0", 3, True, "p0")
 
 
+def test_guard_a_generated_stage_plugin_is_named_like_its_source_plugin():
+    generated = "/home/someone/.factory/proj/stage-plugins/0123456789abcdef/alpha"
+    meta = raw_meta()
+    meta["audit_config"]["plugin_dirs"] = [generated, f"{HOME}/beta"]
+    meta["plugin_hashes"] = {generated: "a1", f"{HOME}/beta": "b1"}
+
+    shared = shareable_meta(meta)
+
+    assert shared["audit_config"]["plugin_dirs"] == ["alpha", "beta"]
+    assert shared["plugin_hashes"] == {"alpha": "a1", "beta": "b1"}
+
+
 def test_different_prompts_give_different_hashes_and_none_stays_none():
     other = raw_meta()
     other["audit_config"]["append_system_prompt"] = SECRET + "!"
