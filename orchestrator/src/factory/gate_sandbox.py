@@ -4,7 +4,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from factory.process import STRIPPED_ENV
+from factory.harness import stripped_env
 from factory.sandbox import Sandbox, SandboxPolicy, without_private
 
 
@@ -50,7 +50,8 @@ def build_gate_sandbox(
     )
     prefix = sandbox.wrap(policy)
     argv = (real_uv, *test_argv[1:]) if test_argv and test_argv[0] == "uv" else tuple(test_argv)
-    env = {k: v for k, v in base_env.items() if k not in STRIPPED_ENV}
+    stripped = stripped_env()
+    env = {k: v for k, v in base_env.items() if k not in stripped}
     env.update(PATH=_without_shims(base_env.get("PATH", "")), UV_CACHE_DIR=str(cache_dir), UV_LINK_MODE="copy")
     return GateSandbox(tuple(prefix), argv, env)
 

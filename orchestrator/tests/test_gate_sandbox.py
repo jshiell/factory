@@ -77,6 +77,12 @@ def test_the_environment_is_filtered_and_points_uv_at_the_private_cache_without_
     assert env["PATH"] == "/usr/bin:/bin" and env["TOKEN"] == "t"
 
 
+def test_every_registered_harnesss_secret_is_filtered_from_the_gate(tmp_path, secretive_harness):
+    env = build(tmp_path, base_env={**BASE_ENV, secretive_harness: "secret"}).env
+
+    assert secretive_harness not in env
+
+
 def test_discovery_finds_existing_python_and_uv_directories_and_a_real_uv(tmp_path):
     tooling = discover_uv_tooling(Path(__file__).parent.parent)
 
