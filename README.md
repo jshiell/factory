@@ -436,6 +436,14 @@ cd target && uv run pytest -q
 Work follows the plan-per-increment flow in `docs/plans/`: spike → plan → independent plan review → red/green/commit per behaviour.
 Anything that needs a terminal, nono, the network or the home directory is covered by a throwaway script in `spike/` that you run by hand.
 
+### Test guards
+
+- **Warnings fail the test.** `pyproject.toml` turns `DeprecationWarning`, `PendingDeprecationWarning` and `ResourceWarning` into errors, along with `PytestUnraisableExceptionWarning`, which is how pytest reports a leak found in `__del__` (an unclosed file, an unreaped `Popen`, an open sqlite connection). `tests/test_warning_guards.py` checks the filters still work. They cover only the pytest process: a child Python (`factory serve`, a helper script) is not checked.
+- **CI fails if the tests leave the tree dirty.** After `pytest`, CI runs `orchestrator/scripts/check_clean_tree.py`, which lists any untracked or modified file in `git status` (a `uv.lock` written by `uv run`, a stray output file) and exits 1. Tested by `tests/test_check_clean_tree.py`.
+- **Hunting for order or leak bugs.** Run in random order with warnings as errors, serially and in parallel, and keep the seed of any failure:
+  `uv run --with pytest-randomly pytest -q -p randomly -p no:xdist -W error` (add `--randomly-seed=<n>` to replay one).
+  A leak is reported from `__del__`, so it is blamed on whichever test was running when the object was collected. To see where it was allocated, rerun with `PYTHONTRACEMALLOC=20`.
+
 ### Web UI pages
 
 - Style: the pages use sentence case for headings, labels, links, buttons and messages ("Goal: x", "Back to the task list"), and show states, stages, job kinds and job states humanised ("Open questions"). Stored values, URLs, JSON and logs stay raw, as do ids, branches, paths, code, goal and plan text, agent text, failure codes and job error text.
