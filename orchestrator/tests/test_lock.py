@@ -25,9 +25,7 @@ def start_holder(directory):
 
 
 def release(process):
-    process.stdin.write("\n")
-    process.stdin.flush()
-    process.wait(timeout=10)
+    process.communicate("\n", timeout=10)  # closes both pipes, unlike a write and a wait
 
 
 def test_the_lock_creates_the_directory_and_records_the_pid(tmp_path):
