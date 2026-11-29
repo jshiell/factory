@@ -97,9 +97,8 @@ def _ps_works():
 def test_claiming_kills_a_live_orphan_recorded_in_the_database_and_empties_the_table(ctx):
     ctx.reap = _reap_with_the_real_process_table
     before = time.time()
-    leader = subprocess.Popen(["sh", "-c", "sleep 60 & echo $!"], stdout=subprocess.PIPE, text=True, start_new_session=True)
-    member = int(leader.stdout.readline())
-    leader.wait()
+    with subprocess.Popen(["sh", "-c", "sleep 60 & echo $!"], stdout=subprocess.PIPE, text=True, start_new_session=True) as leader:
+        member = int(leader.stdout.readline())  # leaving the with closes stdout and waits for the leader
     records = SqliteProcessRecords(ctx.settings.db_path)
     records.write(Record(leader.pid, leader.pid, "t1", "implement", before, time.time()))
     try:
