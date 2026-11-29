@@ -527,6 +527,7 @@ class EchoHarness:
     """Starts `<executable> <prompt>` with its own env; never parsed."""
 
     capabilities = frozenset(Capability)
+    secret_env = ()
 
     def build(self, prompt, config, executable, add_dirs=()):
         return Invocation([executable, prompt, *add_dirs], {"HARNESS_MARK": "from-fake"})

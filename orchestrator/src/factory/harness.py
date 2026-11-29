@@ -10,6 +10,7 @@ from factory.command import (
     PromptTooLarge,
     RunnerConfig,
 )
+from factory.process import STRIPPED_ENV
 
 SANDBOX_PROFILE = "nolabs-ai/claude"
 
@@ -49,6 +50,9 @@ class Harness(Protocol):
 
     sandbox_profile: str | None
     capabilities: frozenset[Capability]
+    secret_env: tuple[str, ...]
+    """Environment variables holding this agent's credentials: stripped from every agent run and the gate, whichever
+    harness is active, and redacted from evidence."""
 
     def build(
         self, prompt: str, config: RunnerConfig, executable: str, add_dirs: tuple[str, ...] = ()
@@ -60,6 +64,7 @@ class Harness(Protocol):
 class ClaudeHarness:
     sandbox_profile = SANDBOX_PROFILE
     capabilities = frozenset(Capability)
+    secret_env = ("ANTHROPIC_API_KEY",)
 
     def build(
         self, prompt: str, config: RunnerConfig, executable: str, add_dirs: tuple[str, ...] = ()
@@ -123,6 +128,12 @@ class ClaudeHarness:
 
 DEFAULT_HARNESS = "claude"
 HARNESSES: dict[str, Harness] = {DEFAULT_HARNESS: ClaudeHarness()}
+
+
+def stripped_env() -> tuple[str, ...]:
+    """The variables no agent or gate may inherit: the neutral ones plus every registered harness's secrets."""
+    secrets = (name for harness in HARNESSES.values() for name in harness.secret_env)
+    return tuple(dict.fromkeys((*STRIPPED_ENV, *secrets)))
 
 
 def harness_named(name: str) -> Harness:
