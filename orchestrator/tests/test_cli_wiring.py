@@ -78,8 +78,17 @@ def project(tmp_path):
     sh("git", "commit", "-q", "-m", "init", cwd=repo, env=env)
     yield repo, env, tmp_path
     if server := _SERVERS.pop(repo, None):
-        server.terminate()
-        server.wait(timeout=30)
+        _stop(server)
+
+
+def _stop(server: subprocess.Popen) -> None:
+    """Terminate the server and drain and close its pipes; kill it if it will not stop."""
+    server.terminate()
+    try:
+        server.communicate(timeout=30)
+    except subprocess.TimeoutExpired:
+        server.kill()
+        server.communicate()
 
 
 _SERVERS: dict[Path, subprocess.Popen] = {}

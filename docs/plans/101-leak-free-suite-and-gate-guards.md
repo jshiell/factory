@@ -110,3 +110,5 @@ after the tests.
 None. No output strings change.
 
 ## Deviations
+
+- "Stop the CLI test servers and close their pipes" (cycle 5): `test_the_repo_option_names_the_repo_when_the_command_runs_elsewhere` ran 20 times, not 200 (Decision 4), because each run takes about 33s in its real `eval-audit --check-corpus`. The 8 other server tests ran 200 times each (1600 passed).
