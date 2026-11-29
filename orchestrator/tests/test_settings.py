@@ -202,6 +202,13 @@ def test_a_repo_claude_executable_beats_a_global_agent_executable(repo_dir, glob
     assert load(repo_dir).agent_executable == "/repo"
 
 
+def test_claude_executable_with_plugins_loads_the_plugins(repo_dir, global_config):
+    (global_config.parent / "_shared" / "plugins" / "p").mkdir(parents=True)
+    write_config(repo_dir, 'claude_executable = "/opt/claude"\nplugins = ["p"]\n')
+
+    assert load(repo_dir).plugin_dirs == (global_config.parent / "_shared" / "plugins" / "p",)
+
+
 def test_claude_executable_with_another_harness_is_refused(repo_dir, secretive_harness):
     write_config(repo_dir, 'harness = "secretive"\nclaude_executable = "/opt/claude"\n')
 

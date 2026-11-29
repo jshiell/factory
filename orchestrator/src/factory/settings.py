@@ -145,10 +145,11 @@ def load_repo_settings(home: Path, name: str, config: Path | None = None) -> Set
     alias_warnings = global_warnings + repo_warnings
     typed = _merged(global_layer, repo_layer)
     typed.pop("home", None)
-    harness = _known_harness(typed.get("harness", DEFAULT_HARNESS))
-    if alias_warnings and (harness := typed.get("harness", DEFAULT_HARNESS)) != "claude":
+    harness_name = typed.get("harness", DEFAULT_HARNESS)
+    harness = _known_harness(harness_name)
+    if alias_warnings and harness_name != "claude":
         raise SettingsError(
-            f"claude_executable starts Claude, but the harness is {harness!r}; set agent_executable instead"
+            f"claude_executable starts Claude, but the harness is {harness_name!r}; set agent_executable instead"
         )
     state_dir = project / "state"
     _check_no_in_repo_state(repo / ".factory", state_dir)
