@@ -44,6 +44,10 @@ def build_implementation_prompt(
     )
 
 
+class PlanMismatch(ValueError):
+    """The plan or review notes differ from what the approver was shown."""
+
+
 def approve_plan(
     task_id: str, store: TaskStore, shown_digest: str, shown_findings: tuple[str, ...], waived: tuple[str, ...] = ()
 ) -> Task:
@@ -52,9 +56,9 @@ def approve_plan(
         approved = apply(task, Event.APPROVED)
         actual = plan_digest(task.plan)
         if not (actual == shown_digest == task.plan_digest):
-            raise ValueError(f"plan digest mismatch for {task_id}")
+            raise PlanMismatch(f"plan digest mismatch for {task_id}")
         if capped_findings(shown_findings) != capped_findings(task.review_findings):
-            raise ValueError(f"review findings mismatch for {task_id}")
+            raise PlanMismatch(f"review findings mismatch for {task_id}")
         notes = remove_waived(capped_findings(task.review_findings), waived) if waived else task.review_findings
         return replace(
             approved, prompt=build_implementation_prompt(task.goal, task.plan, notes), review_findings=notes,

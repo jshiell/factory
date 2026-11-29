@@ -8,6 +8,7 @@ from factory.sqlite_ledger import SqliteLedger
 from factory.sqlite_store import SqliteTaskStore
 from factory.store import TaskNotFound
 from factory.task import Task, TaskState
+from secondload import FailsOnSecondLoad
 
 
 @pytest.fixture
@@ -99,6 +100,17 @@ def test_approve_with_a_stale_digest_raises_plan_changed_and_changes_nothing(sto
         service.approve(store, "a", plan_digest("another plan"), task.review_findings)
 
     assert store.load("a").state is TaskState.REVIEWED
+
+
+def test_approve_lets_a_row_that_breaks_after_the_load_escape_as_unreadable(store):
+    task = reviewed(store)
+    wrapped = FailsOnSecondLoad(store, ValueError("broken"))
+    wrapped.load("a")  # the route's own load, so the one inside service.approve is the failing second one
+
+    with pytest.raises(ValueError, match="broken"):
+        service.approve(wrapped, "a", plan_digest(task.plan), task.review_findings)
+
+    assert wrapped.loads == 2 and wrapped.saved == []
 
 
 def test_approve_on_a_task_not_reviewed_raises_not_reviewed(store):

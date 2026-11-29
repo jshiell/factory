@@ -3,11 +3,10 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import NamedTuple
 
-from factory.approve_plan import approve_plan
+from factory.approve_plan import PlanMismatch, approve_plan
 from factory.approve_plan import reject_plan as reject_reviewed_plan
 from factory.store import Listing, create_with_fresh_id
 from factory.task import InvalidTransition, Task, TaskState
-from factory.waiver import InvalidWaiver
 
 
 class NotReviewed(Exception):
@@ -75,7 +74,5 @@ def approve(store, task_id: str, shown_digest: str, shown_findings: tuple[str, .
         return approve_plan(task_id, store, shown_digest, shown_findings=shown_findings, **kwargs)
     except InvalidTransition:
         raise NotReviewed(store.load(task_id)) from None
-    except InvalidWaiver:
-        raise
-    except ValueError as error:
+    except PlanMismatch as error:  # only a real mismatch: a row that cannot be read escapes as unreadable (plan 102)
         raise PlanChanged(str(error)) from None

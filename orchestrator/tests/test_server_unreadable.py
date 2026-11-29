@@ -82,7 +82,7 @@ def test_a_failure_after_the_task_loaded_is_not_reported_as_an_unreadable_task(c
         client.get("/repos/proj/costs?task_id=fine")
 
 
-@pytest.mark.parametrize("error", [KeyError("broken"), TypeError("broken")])
+@pytest.mark.parametrize("error", [ValueError("broken"), KeyError("broken"), TypeError("broken")])
 def test_approving_a_task_whose_row_breaks_after_the_load_answers_a_fixed_500_and_logs_the_error(ctx, capsys, error):
     ctx.store.save(Task(id="a", prompt="", state=TaskState.REVIEWED, goal="g", plan=PLAN, plan_digest=plan_digest(PLAN)))
     wrapped = FailsOnSecondLoad(ctx.store, error)
