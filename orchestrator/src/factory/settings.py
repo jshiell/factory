@@ -4,14 +4,27 @@ import re
 import tomllib
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
+from typing import Literal
 
 from factory.gate import in_factory_dir
 from factory.harness import DEFAULT_HARNESS, HARNESSES, Harness
+from factory.plan_task import GRILLING_PLUGIN_DIR
+from factory.plugin_digest import manifest_name
 from factory.sandbox import DEFAULT_SANDBOX, SANDBOXES
 
 
 class SettingsError(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class Selection:
+    """One skill or agent a stage loads from a shared plugin without the rest of it."""
+    plugin: str
+    kind: Literal["skill", "agent"]
+    name: str
+    source: Path
+    """The skill's directory or the agent's file."""
 
 
 @dataclass(frozen=True)
@@ -48,6 +61,8 @@ class Settings:
     stage_plugin_dirs: dict[str, tuple[Path, ...]] = field(default_factory=dict)
     stage_skills: dict[str, tuple[str, ...]] = field(default_factory=dict)
     stage_agents: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    stage_selections: dict[str, tuple[Selection, ...]] = field(default_factory=dict)
+    """`stage_skills` and `stage_agents` resolved to their source files at load."""
     gate_allow_dependency_changes: bool = False
     main_branch: str | None = None
     warnings: tuple[str, ...] = ()
@@ -164,7 +179,7 @@ def load_repo_settings(home: Path, name: str, config: Path | None = None) -> Set
     )
     _check_project_subdir(settings.project_subdir)
     _check_known(settings)
-    return settings
+    return replace(settings, stage_selections=_stage_selections(settings, home, harness))
 
 
 def _aliased(layer: dict, path: Path) -> tuple[dict, tuple[str, ...]]:
@@ -365,13 +380,70 @@ def harness_home() -> Path:
 def _plugin_dirs(names: tuple[str, ...], configured_home: Path | None, harness: Harness) -> tuple[Path, ...]:
     if not names:
         return ()
-    shared = _harness_home(configured_home) / "_shared" / "plugins"
+    shared = _shared_plugins(configured_home)
     for name in names:
-        if not (shared / name).is_dir():
-            raise SettingsError(f"plugin directory not found: {shared / name}")
-        if feature := harness.plugin_refusal(shared / name):
-            raise SettingsError(f"plugin {name} is refused: it carries {feature}, which runs outside the tool rules")
+        if problem := _plugin_problem(shared, name, harness):
+            raise SettingsError(problem)
     return tuple(shared / name for name in names)
+
+
+def _shared_plugins(configured_home: Path | None) -> Path:
+    return _harness_home(configured_home) / "_shared" / "plugins"
+
+
+def _plugin_problem(shared: Path, name: str, harness: Harness) -> str | None:
+    if not (shared / name).is_dir():
+        return f"plugin directory not found: {shared / name}"
+    if feature := harness.plugin_refusal(shared / name):
+        return f"plugin {name} is refused: it carries {feature}, which runs outside the tool rules"
+    return None
+
+
+def _stage_selections(settings: Settings, configured_home: Path | None, harness: Harness) -> dict[str, tuple[Selection, ...]]:
+    """Each stage's selected skills and agents, checked against their source plugins; reads, never writes."""
+    shared = _shared_plugins(configured_home)
+    resolved: dict[str, list[Selection]] = {}
+    for key, kind in (("stage_skills", "skill"), ("stage_agents", "agent")):
+        for stage, entries in getattr(settings, key).items():
+            for entry in entries:
+                plugin, _, name = entry.partition(":")
+                try:
+                    source = _selection_source(shared, plugin, kind, name, harness)
+                    _check_no_whole_plugin_named_like(shared / plugin, _whole_plugins(settings, stage))
+                except SettingsError as error:
+                    raise SettingsError(f"{key} entry {entry!r} for {stage}: {error}") from None
+                resolved.setdefault(stage, []).append(Selection(plugin, kind, name, source))
+    return {stage: tuple(selections) for stage, selections in resolved.items()}
+
+
+def _selection_source(shared: Path, plugin: str, kind: str, name: str, harness: Harness) -> Path:
+    if problem := _plugin_problem(shared, plugin, harness):
+        raise SettingsError(problem)
+    parts = ("skills", name, "SKILL.md") if kind == "skill" else ("agents", f"{name}.md")
+    path = shared / plugin
+    for depth, part in enumerate(parts, 1):
+        path = path / part
+        if path.is_symlink():
+            raise SettingsError(f"{'/'.join(parts[:depth])} is a symlink in plugin {plugin}")
+    if not path.is_file():
+        raise SettingsError(f"{'/'.join(parts)} is missing in plugin {plugin}")
+    return path.parent if kind == "skill" else path
+
+
+def _whole_plugins(settings: Settings, stage: str) -> tuple[Path, ...]:
+    grilling = (GRILLING_PLUGIN_DIR,) if stage == "plan" else ()
+    return (*settings.plugin_dirs, *settings.stage_plugin_dirs.get(stage, ()), *grilling)
+
+
+def _check_no_whole_plugin_named_like(source: Path, whole_plugins: tuple[Path, ...]) -> None:
+    """A whole plugin already gives the stage everything under its name (spike finding 6): a selection beside it is a mistake."""
+    name = manifest_name(source)
+    for whole in whole_plugins:
+        if manifest_name(whole) == name:
+            raise SettingsError(
+                f"plugin {source.name} has the manifest name {name}, as the whole plugin {whole} loaded for the stage does;"
+                " select from it or load it whole, not both"
+            )
 
 
 def _read(path: Path) -> dict:

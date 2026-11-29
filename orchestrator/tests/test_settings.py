@@ -1,9 +1,10 @@
+import json
 import subprocess
 
 import pytest
 
 from configutil import write_config
-from factory.settings import SettingsError, load_repo_settings
+from factory.settings import Selection, SettingsError, load_repo_settings
 
 
 @pytest.fixture(autouse=True)
@@ -552,6 +553,126 @@ def test_guard_stage_selections_merge_per_stage_with_the_local_list_replacing_th
     write_config(repo_dir, f'[{key}]\nreview = ["p:c"]\n')
 
     assert getattr(load(repo_dir), key) == {"review": ("p:c",), "audit": ("p:b",)}
+
+
+def write_manifest(home, plugin, name):
+    manifest = home / "_shared" / "plugins" / plugin / ".claude-plugin" / "plugin.json"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(json.dumps({"name": name}))
+
+
+def test_selections_resolve_to_their_source_files_per_stage(repo_dir, factory_home):
+    skill = make_skill(factory_home, "p", "s")
+    agent = make_agent(factory_home, "p", "a")
+    write_config(repo_dir, '[stage_skills]\nreview = ["p:s"]\n[stage_agents]\nreview = ["p:a"]\naudit = ["p:a"]\n')
+
+    assert load(repo_dir).stage_selections == {
+        "review": (Selection("p", "skill", "s", skill), Selection("p", "agent", "a", agent)),
+        "audit": (Selection("p", "agent", "a", agent),),
+    }
+
+
+def test_guard_loading_selections_writes_nothing(repo_dir, factory_home):
+    make_skill(factory_home, "p", "s")
+    write_config(repo_dir, '[stage_skills]\nreview = ["p:s"]\n')
+    before = sorted(factory_home.rglob("*"))
+
+    load(repo_dir)
+
+    assert sorted(factory_home.rglob("*")) == before
+
+
+def selection_error(repo_dir, toml):
+    write_config(repo_dir, toml)
+    with pytest.raises(SettingsError) as raised:
+        load(repo_dir)
+    return str(raised.value)
+
+
+@pytest.mark.parametrize("key", SELECTION_KEYS)
+def test_a_selection_from_a_missing_plugin_is_an_error_naming_the_stage_and_entry(repo_dir, factory_home, key):
+    message = selection_error(repo_dir, f'[{key}]\nreview = ["nope:s"]\n')
+
+    assert message.startswith(f"{key} entry 'nope:s' for review: plugin directory not found: ")
+
+
+@pytest.mark.parametrize("key", SELECTION_KEYS)
+def test_a_selection_from_a_refused_plugin_is_refused(repo_dir, factory_home, monkeypatch, key):
+    from factory.harness import HARNESSES
+    monkeypatch.setitem(HARNESSES, "refusing", RefusingHarness())
+    make_selectable(factory_home, key, "p", "s")
+
+    message = selection_error(repo_dir, f'harness = "refusing"\n[{key}]\nreview = ["p:s"]\n')
+
+    assert message == f"{key} entry 'p:s' for review: plugin p is refused: it carries a feature of p, which runs outside the tool rules"
+
+
+def link_skill_md(home):
+    skill = make_skill(home, "p", "s")
+    real = make_skill(home, "p", "real") / "SKILL.md"
+    (skill / "SKILL.md").unlink()
+    (skill / "SKILL.md").symlink_to(real)
+
+
+def link_skill_dir(home):
+    real = make_skill(home, "p", "real")
+    (home / "_shared" / "plugins" / "p" / "skills" / "s").symlink_to(real)
+
+
+def link_agent(home):
+    real = make_agent(home, "p", "real")
+    (real.parent / "s.md").symlink_to(real)
+
+
+@pytest.mark.parametrize(
+    "key,setup,problem",
+    [
+        ("stage_skills", lambda h: (h / "_shared" / "plugins" / "p" / "skills" / "s").mkdir(parents=True), "skills/s/SKILL.md is missing"),
+        ("stage_agents", lambda h: make_agent(h, "p", "other"), "agents/s.md is missing"),
+        ("stage_skills", link_skill_md, "skills/s/SKILL.md is a symlink"),
+        ("stage_skills", link_skill_dir, "skills/s is a symlink"),
+        ("stage_agents", link_agent, "agents/s.md is a symlink"),
+    ],
+)
+def test_a_selection_must_name_a_real_skill_or_agent_file(repo_dir, factory_home, key, setup, problem):
+    setup(factory_home)
+
+    assert selection_error(repo_dir, f'[{key}]\nreview = ["p:s"]\n') == f"{key} entry 'p:s' for review: {problem} in plugin p"
+
+
+@pytest.mark.parametrize(
+    "toml",
+    [
+        'plugins = ["p"]\n',
+        '[stage_plugins]\nreview = ["p"]\n',
+        '[stage_plugins]\nreview = ["whole"]\n',
+    ],
+)
+def test_a_selection_beside_a_whole_plugin_of_the_same_manifest_name_is_refused(repo_dir, factory_home, toml):
+    make_skill(factory_home, "p", "s")
+    write_manifest(factory_home, "p", "same")
+    make_plugins(factory_home, "whole")
+    write_manifest(factory_home, "whole", "same")
+
+    message = selection_error(repo_dir, toml + '[stage_skills]\nreview = ["p:s"]\n')
+
+    assert message.startswith("stage_skills entry 'p:s' for review: plugin p has the manifest name same, as the whole plugin ")
+
+
+def test_a_selection_named_like_the_grilling_plugin_is_refused_for_plan(repo_dir, factory_home):
+    make_skill(factory_home, "grilling", "s")
+
+    message = selection_error(repo_dir, '[stage_skills]\nplan = ["grilling:s"]\n')
+
+    assert message.startswith("stage_skills entry 'grilling:s' for plan: plugin grilling has the manifest name grilling, as the whole plugin ")
+
+
+def test_guard_a_whole_plugin_for_another_stage_does_not_clash(repo_dir, factory_home):
+    make_skill(factory_home, "p", "s")
+
+    write_config(repo_dir, '[stage_plugins]\naudit = ["p"]\n[stage_skills]\nreview = ["p:s"]\nplan = ["p:s"]\n')
+
+    assert set(load(repo_dir).stage_selections) == {"review", "plan"}
 
 
 @pytest.mark.parametrize(
