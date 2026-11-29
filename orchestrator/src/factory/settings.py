@@ -46,6 +46,8 @@ class Settings:
     plugin_dirs: tuple[Path, ...] = ()
     stage_plugins: dict[str, tuple[str, ...]] = field(default_factory=dict)
     stage_plugin_dirs: dict[str, tuple[Path, ...]] = field(default_factory=dict)
+    stage_skills: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    stage_agents: dict[str, tuple[str, ...]] = field(default_factory=dict)
     gate_allow_dependency_changes: bool = False
     main_branch: str | None = None
     warnings: tuple[str, ...] = ()
@@ -115,7 +117,9 @@ _STRING_LIST_KEYS = ("test_argv", "allowed_tools", "plugins", "server_allowed_ho
 _INT_KEYS = ("max_turns", "fix_rounds", "server_port", "grill_max_rounds")
 _BOOL_KEYS = ("grill", "gate_allow_dependency_changes")
 _REMOVED_WATCH_KEYS = ("watch_approvers", "watch_merge", "watch_retry")
-_KNOWN =_PATH_KEYS + _STRING_KEYS + _PROMPT_KEYS + ("stage_prompts", "stage_plugins") + _FLOAT_KEYS + _STRING_LIST_KEYS + _INT_KEYS + _BOOL_KEYS
+_SELECTION_KEYS = ("stage_skills", "stage_agents")
+_STAGE_TABLES = ("stage_prompts", "stage_plugins", *_SELECTION_KEYS)
+_KNOWN =_PATH_KEYS + _STRING_KEYS + _PROMPT_KEYS + _STAGE_TABLES + _FLOAT_KEYS + _STRING_LIST_KEYS + _INT_KEYS + _BOOL_KEYS
 
 
 PROJECT_CONFIG = Path(".factory") / "factory.toml"
@@ -317,7 +321,7 @@ def _relative_base(path: Path) -> Path:
 
 def _merged(base: dict, override: dict) -> dict:
     merged = {**base, **override}
-    for table in ("stage_prompts", "stage_plugins"):
+    for table in _STAGE_TABLES:
         if table in base and table in override:
             merged[table] = {**base[table], **override[table]}
     return merged
@@ -391,6 +395,13 @@ def _typed(key: str, value):
             for names in value.values()
         ):
             return {stage: tuple(names) for stage, names in value.items()}
+    elif key in _SELECTION_KEYS:
+        if isinstance(value, dict) and set(value) <= set(_STAGES) and all(
+            isinstance(entries, list) and entries and all(isinstance(entry, str) for entry in entries)
+            and len(set(entries)) == len(entries) and all(_selection_ok(entry) for entry in entries)
+            for entries in value.values()
+        ):
+            return {stage: tuple(entries) for stage, entries in value.items()}
     elif key in _PATH_KEYS or key in _STRING_KEYS:
         if isinstance(value, str) and (value or key not in ("main_branch", "agent_executable")):
             return value
@@ -415,6 +426,12 @@ def _plugin_names_ok(names: list[str]) -> bool:
     return len(set(names)) == len(names) and all(
         name not in ("", ".", "..") and "/" not in name and "\\" not in name for name in names
     )
+
+
+def _selection_ok(entry: str) -> bool:
+    """`<plugin>:<name>`, each part a single safe path segment."""
+    plugin, colon, name = entry.partition(":")
+    return bool(colon) and ":" not in name and _plugin_names_ok([plugin]) and _plugin_names_ok([name])
 
 
 def _check_project_subdir(subdir: str) -> None:

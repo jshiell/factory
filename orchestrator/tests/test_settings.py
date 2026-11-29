@@ -476,6 +476,84 @@ def test_a_missing_stage_plugin_directory_is_an_error_naming_it(repo_dir, factor
         load(repo_dir)
 
 
+def make_skill(home, plugin, name):
+    skill = home / "_shared" / "plugins" / plugin / "skills" / name
+    skill.mkdir(parents=True, exist_ok=True)
+    (skill / "SKILL.md").write_text(f"---\nname: {name}\ndescription: test\n---\nBody\n")
+    return skill
+
+
+def make_agent(home, plugin, name):
+    agents = home / "_shared" / "plugins" / plugin / "agents"
+    agents.mkdir(parents=True, exist_ok=True)
+    (agents / f"{name}.md").write_text(f"---\nname: {name}\ndescription: test\n---\nBody\n")
+    return agents / f"{name}.md"
+
+
+SELECTION_KEYS = ("stage_skills", "stage_agents")
+
+
+def make_selectable(home, key, plugin, name):
+    return make_skill(home, plugin, name) if key == "stage_skills" else make_agent(home, plugin, name)
+
+
+@pytest.mark.parametrize("key", SELECTION_KEYS)
+def test_stage_selections_default_to_empty_and_can_be_set_per_stage(repo_dir, factory_home, key):
+    assert getattr(load(repo_dir), key) == {}
+    make_selectable(factory_home, key, "p", "s")
+    make_selectable(factory_home, key, "q", "t")
+    write_config(repo_dir, f'[{key}]\nreview = ["p:s", "q:t"]\naudit = ["p:s"]\n')
+
+    assert getattr(load(repo_dir), key) == {"review": ("p:s", "q:t"), "audit": ("p:s",)}
+
+
+@pytest.mark.parametrize("key", SELECTION_KEYS)
+def test_a_selection_may_share_its_plugin_name(repo_dir, factory_home, key):
+    make_selectable(factory_home, key, "p", "p")
+    write_config(repo_dir, f'[{key}]\nreview = ["p:p"]\n')
+
+    assert getattr(load(repo_dir), key) == {"review": ("p:p",)}
+
+
+@pytest.mark.parametrize("key", SELECTION_KEYS)
+@pytest.mark.parametrize(
+    "body",
+    [
+        ' = "x"',
+        '\nreview = "p:s"',
+        '\nbogus = ["p:s"]',
+        "\nreview = []",
+        "\nreview = [1]",
+        '\nreview = ["p:s", "p:s"]',
+        '\nreview = ["ps"]',
+        '\nreview = ["p:"]',
+        '\nreview = [":s"]',
+        '\nreview = ["../p:s"]',
+        '\nreview = ["p:a/b"]',
+        '\nreview = ["p:a\\\\b"]',
+        '\nreview = ["p:s:t"]',
+        '\nreview = ["p:."]',
+        '\nreview = ["p:.."]',
+    ],
+)
+def test_bad_stage_selections_are_rejected_naming_the_key(repo_dir, key, body):
+    toml = f"{key}{body}" if body.startswith(" ") else f"[{key}]{body}"
+    write_config(repo_dir, toml + "\n")
+
+    with pytest.raises(SettingsError, match=f"wrong type for setting: {key}"):
+        load(repo_dir)
+
+
+@pytest.mark.parametrize("key", SELECTION_KEYS)
+def test_guard_stage_selections_merge_per_stage_with_the_local_list_replacing_the_global_one(repo_dir, global_config, key):
+    for name in "abc":
+        make_selectable(global_config.parent, key, "p", name)
+    global_config.write_text(f'[{key}]\nreview = ["p:a"]\naudit = ["p:b"]\n')
+    write_config(repo_dir, f'[{key}]\nreview = ["p:c"]\n')
+
+    assert getattr(load(repo_dir), key) == {"review": ("p:c",), "audit": ("p:b",)}
+
+
 @pytest.mark.parametrize(
     "setup_plugin,reason",
     [
