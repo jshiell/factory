@@ -53,8 +53,14 @@ What applies here:
    `spikeplug:scout` runs as a subagent; `/spikeplug:beta` is "not installed". So the namespace comes from the
    manifest name, not the directory, and a generated copy keeps the source's manifest-name namespace.
 
-Each was one run. Not yet covered (step 0): a plugin with no manifest; whether a skill's or agent's name comes from
-its directory/filename or its frontmatter `name`; two `--plugin-dir`s with one manifest name.
+Step 0 (`skillspike/run3.sh`, same setup, one run each):
+4. A plugin directory `nomani` with no `.claude-plugin/plugin.json` lists `nomani:gamma`, and `/nomani:gamma` runs:
+   the namespace falls back to the directory name.
+5. A skill directory `delta` whose frontmatter says `name: delta-fm` is listed as `fm:delta (fm:delta-fm)`, and
+   both `/fm:delta` and `/fm:delta-fm` run it. An agent file `ranger.md` whose frontmatter says `name: ranger-fm` is
+   listed as `fm:ranger-fm` only: an agent's name is its frontmatter `name`, not its filename.
+6. Two `--plugin-dir`s `dup1` and `dup2`, both with manifest name `dup`, list `dup:one` and `dup:two`, and both run:
+   same-named plugins merge into one namespace; neither is dropped.
 
 ## Design
 - **Settings** (`settings.py`): two new tables, `[stage_skills]` and `[stage_agents]`, keyed by stage (`_STAGES`:
@@ -174,3 +180,8 @@ its directory/filename or its frontmatter `name`; two `--plugin-dir`s with one m
 - A source edited while `serve` runs is not seen until restart (documented).
 
 ## Deviations
+- Step 0 (no commit; recorded with the plan commit for step 1): finding 6 shows same-named plugins merge rather
+  than clash. The manifest-name refusal stays, with a new reason: a whole plugin already gives the stage every
+  skill and agent under that name, so a selection beside it would select nothing and only hide the mistake.
+  Finding 5: agents are still selected by filename (`agents/<name>.md`, the file that is copied); the README says
+  the agent is then called by its frontmatter `name`.

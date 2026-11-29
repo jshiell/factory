@@ -21,6 +21,7 @@ from factory.command import RunnerConfig
 from factory.gate import GateResult, commit_all
 from factory.harness import DEFAULT_HARNESS
 from factory.ledger import Ledger
+from factory.plugin_digest import plugin_hash
 from factory.sandbox import DEFAULT_SANDBOX
 from factory.step import BudgetCapReached, Runner
 from factory.store import TaskStore
@@ -132,17 +133,6 @@ def with_defaults(meta: dict) -> dict:
 def _as_stored(value: dict) -> dict:
     """The value as it reads back from meta.json (tuples become lists)."""
     return json.loads(json.dumps(value))
-
-
-def plugin_hash(directory: Path) -> str:
-    """Sorted relative paths plus bytes of the regular files under a plugin directory."""
-    digest = hashlib.sha256()
-    for path in sorted(directory.rglob("*")):
-        if path.is_symlink():
-            raise ValueError(f"plugin {directory} contains a symlink: {path}")
-        if path.is_file():
-            digest.update(str(path.relative_to(directory)).encode() + b"\0" + path.read_bytes() + b"\0")
-    return digest.hexdigest()[:16]
 
 
 def plugin_hashes(config: RunnerConfig) -> dict[str, str]:
