@@ -29,7 +29,7 @@ The browser is the only task interface: create, answer, approve, advance and mer
 
 - macOS or Linux (the sandbox is `nono` 0.81 or later). What was verified on each is in [Platform verification](#platform-verification). Windows is refused at startup (`launcher.py`), because factory needs `fcntl`, `pgrep`, `ps` and process groups. WSL is untested.
 - `git`, [`uv`](https://docs.astral.sh/uv/), Python 3.14
-- the `claude` CLI, logged in (OAuth). `ANTHROPIC_API_KEY` is stripped from the agents' environment on purpose (each harness names the secrets it reads in `secret_env`; every registered harness's secrets are stripped from every agent run, the gate and the evidence commands)
+- the `claude` CLI, logged in (OAuth). `ANTHROPIC_API_KEY` is stripped from the agents' environment on purpose (each harness names the secrets it reads in `secret_env`; every registered harness's secrets are stripped from every agent run and the gate, and their values redacted from evidence)
 - `nono` on `PATH`
 - `gh`, logged in, only for `factory clone`
 
