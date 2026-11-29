@@ -8,6 +8,7 @@ TEMPLATE = '''\
 # Uncomment and edit what you want to change.
 
 # harness = "claude"
+# agent_executable = "claude"
 # sandbox = "nono"
 # model = "sonnet"
 # budget_usd = 0.5
@@ -17,6 +18,7 @@ TEMPLATE = '''\
 # server_port = 8765
 # server_host = "127.0.0.1"
 # server_allowed_hosts = ["nas.lan"]
+# allowed_tools uses the harness's own tool names (these are Claude's).
 # allowed_tools = ["Read", "Grep"]
 # append_system_prompt = "Text appended to every stage's system prompt."
 
