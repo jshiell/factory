@@ -1,5 +1,4 @@
 import ipaddress
-import json
 import os
 import re
 import tomllib
@@ -7,7 +6,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 
 from factory.gate import in_factory_dir
-from factory.harness import DEFAULT_HARNESS, HARNESSES
+from factory.harness import DEFAULT_HARNESS, HARNESSES, Harness
 from factory.sandbox import DEFAULT_SANDBOX, SANDBOXES
 
 
@@ -146,6 +145,7 @@ def load_repo_settings(home: Path, name: str, config: Path | None = None) -> Set
     alias_warnings = global_warnings + repo_warnings
     typed = _merged(global_layer, repo_layer)
     typed.pop("home", None)
+    harness = _known_harness(typed.get("harness", DEFAULT_HARNESS))
     if alias_warnings and (harness := typed.get("harness", DEFAULT_HARNESS)) != "claude":
         raise SettingsError(
             f"claude_executable starts Claude, but the harness is {harness!r}; set agent_executable instead"
@@ -153,8 +153,8 @@ def load_repo_settings(home: Path, name: str, config: Path | None = None) -> Set
     state_dir = project / "state"
     _check_no_in_repo_state(repo / ".factory", state_dir)
     settings = replace(
-        Settings(repo, state_dir, project / "worktrees"), plugin_dirs=_plugin_dirs(typed.get("plugins", ()), home),
-        stage_plugin_dirs={stage: _plugin_dirs(names, home) for stage, names in typed.get("stage_plugins", {}).items()},
+        Settings(repo, state_dir, project / "worktrees"), plugin_dirs=_plugin_dirs(typed.get("plugins", ()), home, harness),
+        stage_plugin_dirs={stage: _plugin_dirs(names, home, harness) for stage, names in typed.get("stage_plugins", {}).items()},
         warnings=alias_warnings + _project_subdir_warnings(repo, typed), home=home, **typed,
     )
     _check_project_subdir(settings.project_subdir)
@@ -173,9 +173,13 @@ def _aliased(layer: dict, path: Path) -> tuple[dict, tuple[str, ...]]:
     return aliased, (f"claude_executable in {path} is deprecated; rename it agent_executable",)
 
 
+def _known_harness(name: str) -> Harness:
+    if name not in HARNESSES:
+        raise SettingsError(f"harness {name!r} is unknown; known: {', '.join(sorted(HARNESSES))}")
+    return HARNESSES[name]
+
+
 def _check_known(settings: Settings) -> None:
-    if settings.harness not in HARNESSES:
-        raise SettingsError(f"harness {settings.harness!r} is unknown; known: {', '.join(sorted(HARNESSES))}")
     if settings.sandbox not in SANDBOXES:
         raise SettingsError(f"sandbox {settings.sandbox!r} is unknown; known: {', '.join(sorted(SANDBOXES))}")
     _check_server(settings.server_host, settings.server_allowed_hosts)
@@ -353,14 +357,14 @@ def harness_home() -> Path:
     return _harness_home(configured)
 
 
-def _plugin_dirs(names: tuple[str, ...], configured_home: Path | None) -> tuple[Path, ...]:
+def _plugin_dirs(names: tuple[str, ...], configured_home: Path | None, harness: Harness) -> tuple[Path, ...]:
     if not names:
         return ()
     shared = _harness_home(configured_home) / "_shared" / "plugins"
     for name in names:
         if not (shared / name).is_dir():
             raise SettingsError(f"plugin directory not found: {shared / name}")
-        if feature := _runs_code(shared / name):
+        if feature := harness.plugin_refusal(shared / name):
             raise SettingsError(f"plugin {name} is refused: it carries {feature}, which runs outside the tool rules")
     return tuple(shared / name for name in names)
 
@@ -404,44 +408,6 @@ def _typed(key: str, value):
     elif isinstance(value, list) and value and all(isinstance(item, str) for item in value) and (key != "plugins" or _plugin_names_ok(value)):
         return tuple(value)
     raise SettingsError(f"wrong type for setting: {key}")
-
-
-def _runs_code(plugin: Path) -> str | None:
-    """Best effort: the plugin features known to run code (hooks, MCP servers); not a proof the plugin is safe."""
-    if (plugin / "hooks").exists():
-        return "hooks"
-    if (plugin / ".mcp.json").exists():
-        return ".mcp.json"
-    manifest = plugin / ".claude-plugin" / "plugin.json"
-    if manifest.is_file():
-        try:
-            declared = json.loads(manifest.read_text())
-        except (OSError, ValueError):
-            return "an unreadable plugin.json"
-        for key in ("hooks", "mcpServers"):
-            if isinstance(declared, dict) and key in declared:
-                return key
-    for markdown in (*sorted(plugin.glob("skills/*/SKILL.md")), *sorted(plugin.glob("agents/*.md"))):
-        name = markdown.relative_to(plugin).as_posix()
-        try:
-            declares_hooks = _frontmatter_declares_hooks(markdown)
-        except OSError:
-            return f"an unreadable {name}"
-        if declares_hooks:
-            return f"frontmatter hooks in {name}"
-    return None
-
-
-def _frontmatter_declares_hooks(markdown: Path) -> bool:
-    lines = markdown.read_text(errors="replace").splitlines()
-    if not lines or lines[0].strip() != "---":
-        return False
-    for line in lines[1:]:
-        if line.strip() == "---":
-            return False
-        if line.startswith("hooks:"):
-            return True
-    return False
 
 
 def _plugin_names_ok(names: list[str]) -> bool:

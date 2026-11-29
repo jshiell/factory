@@ -562,6 +562,31 @@ def test_a_plugin_with_only_skills_and_agents_is_accepted(repo_dir, factory_home
 
     assert load(repo_dir).plugin_dirs == (plugin,)
 
+
+def test_an_unknown_harness_is_reported_before_a_bad_plugin(repo_dir):
+    write_config(repo_dir, 'harness = "nope"\nplugins = ["missing"]\n')
+
+    with pytest.raises(SettingsError, match="harness 'nope' is unknown"):
+        load(repo_dir)
+
+
+class RefusingHarness:
+    def plugin_refusal(self, path):
+        return f"a feature of {path.name}"
+
+
+def test_the_configured_harness_decides_which_plugins_are_refused(repo_dir, factory_home, monkeypatch):
+    from factory.harness import HARNESSES
+    monkeypatch.setitem(HARNESSES, "refusing", RefusingHarness())
+    make_plugins(factory_home, "p")
+    write_config(repo_dir, 'harness = "refusing"\nplugins = ["p"]\n')
+
+    with pytest.raises(SettingsError) as raised:
+        load(repo_dir)
+
+    assert str(raised.value) == "plugin p is refused: it carries a feature of p, which runs outside the tool rules"
+
+
 def test_main_branch_is_unset_by_default_and_comes_from_the_config(repo_dir):
     assert load(repo_dir).main_branch is None
     write_config(repo_dir, 'main_branch = "master"\n')

@@ -543,6 +543,9 @@ class EchoHarness:
     def build(self, prompt, config, executable, add_dirs=()):
         return Invocation([executable, prompt, *add_dirs], {"HARNESS_MARK": "from-fake"})
 
+    def plugin_refusal(self, path):
+        return None
+
     def parse(self, stdout, exit_code):
         raise AssertionError("not parsed in these tests")
 

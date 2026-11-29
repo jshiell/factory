@@ -2,6 +2,7 @@ import json
 import os
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Protocol
 
 from factory.classify import Outcome, OutcomeKind
@@ -63,6 +64,10 @@ class Harness(Protocol):
 
     def parse(self, stdout: str, exit_code: int) -> Outcome: ...
 
+    def plugin_refusal(self, path: Path) -> str | None:
+        """Why the plugin at `path` may not be loaded (a feature that runs code outside the tool rules), or None."""
+        ...
+
 
 _READ_ONLY_DENIALS = ("Write", "Edit", "NotebookEdit", "Bash", "Glob")
 _CLAUDE_TOOL_RULES: dict[ToolPolicy, tuple[str | None, tuple[str, ...]]] = {
@@ -111,6 +116,43 @@ class ClaudeHarness:
         for directory in config.plugin_dirs:
             argv += ["--plugin-dir", directory]
         return Invocation(argv, {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"})
+
+    def plugin_refusal(self, plugin: Path) -> str | None:
+        """Best effort: the plugin features known to run code (hooks, MCP servers); not a proof the plugin is safe."""
+        if (plugin / "hooks").exists():
+            return "hooks"
+        if (plugin / ".mcp.json").exists():
+            return ".mcp.json"
+        manifest = plugin / ".claude-plugin" / "plugin.json"
+        if manifest.is_file():
+            try:
+                declared = json.loads(manifest.read_text())
+            except (OSError, ValueError):
+                return "an unreadable plugin.json"
+            for key in ("hooks", "mcpServers"):
+                if isinstance(declared, dict) and key in declared:
+                    return key
+        for markdown in (*sorted(plugin.glob("skills/*/SKILL.md")), *sorted(plugin.glob("agents/*.md"))):
+            name = markdown.relative_to(plugin).as_posix()
+            try:
+                declares_hooks = self._frontmatter_declares_hooks(markdown)
+            except OSError:
+                return f"an unreadable {name}"
+            if declares_hooks:
+                return f"frontmatter hooks in {name}"
+        return None
+
+    @staticmethod
+    def _frontmatter_declares_hooks(markdown: Path) -> bool:
+        lines = markdown.read_text(errors="replace").splitlines()
+        if not lines or lines[0].strip() != "---":
+            return False
+        for line in lines[1:]:
+            if line.strip() == "---":
+                return False
+            if line.startswith("hooks:"):
+                return True
+        return False
 
     def parse(self, stdout: str, exit_code: int) -> Outcome:
         payload = self._parse_result(stdout)

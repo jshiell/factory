@@ -6,6 +6,7 @@ import pytest
 
 from argvutil import claude_denials, claude_permission_mode
 from factory.command import PromptTooLarge, RunnerConfig
+from factory.harness import ClaudeHarness
 from factory.ledger import Ledger
 from factory.plan_task import (
     GRILL_SCHEMA,
@@ -19,7 +20,6 @@ from factory.plan_task import (
     build_plan_prompt,
     plan_task,
 )
-from factory.settings import _runs_code
 from factory.step import BudgetCapReached, MissingBudget, RunResult
 from factory.store import TaskStore
 from factory.task import InvalidTransition, Task, TaskState
@@ -379,7 +379,7 @@ def test_the_grilling_plugin_is_not_added_without_grilling_or_at_the_cap(repo, s
 
 def test_the_shipped_grilling_plugin_runs_no_code():
     # guard (green on arrival)
-    assert _runs_code(GRILLING_PLUGIN_DIR) is None
+    assert ClaudeHarness().plugin_refusal(GRILLING_PLUGIN_DIR) is None
 
 
 def test_a_task_that_does_not_grill_keeps_the_plan_schema_and_prompt(repo, store, ledger):
