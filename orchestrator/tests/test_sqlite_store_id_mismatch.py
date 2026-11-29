@@ -1,6 +1,7 @@
 """A row whose stored `id` differs from its key is unreadable: the key is what was validated, not the JSON."""
 import json
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -13,7 +14,7 @@ STORED_IDS = ["other", "ok<b>", "ok\nx", "ok\x07"]
 
 def put_row(db, key, stored_id):
     data = {**task_to_dict(Task(id="template", prompt="p")), "id": stored_id}
-    with sqlite3.connect(db) as conn:  # simulates a direct database write; no public way to make one
+    with closing(sqlite3.connect(db)) as conn, conn:  # simulates a direct database write; no public way to make one
         conn.execute("INSERT INTO tasks (id, state, data) VALUES (?, 'queued', ?)", (key, json.dumps(data)))
 
 

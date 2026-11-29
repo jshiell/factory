@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -100,7 +101,7 @@ def test_list_skips_and_reports_a_row_that_cannot_be_read(tmp_path):
     db = tmp_path / "factory.db"
     store = SqliteTaskStore(db)
     store.save(Task(id="ok", prompt="p"))
-    with sqlite3.connect(db) as conn:  # simulates a damaged row; no public way to write one
+    with closing(sqlite3.connect(db)) as conn, conn:  # simulates a damaged row; no public way to write one
         conn.execute("INSERT INTO tasks (id, state, data) VALUES ('corrupt', 'queued', '{not json')")
         conn.execute("INSERT INTO tasks (id, state, data) VALUES ('partial', 'queued', '{}')")
 
