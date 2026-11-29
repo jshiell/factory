@@ -3,12 +3,12 @@ import signal
 import subprocess
 import sys
 import time
-from typing import ClassVar
 
 import pytest
 
 from factory.process import group_alive, kill_tree, run_to_exit
 from factory.process_registry import Tracker, load_records
+from recordingpopen import launched_with, record_popens
 from slowrecords import RecordsWrittenLate
 
 
@@ -152,23 +152,13 @@ def test_a_record_that_cannot_be_written_kills_the_launched_command_and_raises(t
     assert not _running("sleep 29.4711")
 
 
-class RecordingPopen(subprocess.Popen):
-    launched: ClassVar[list[subprocess.Popen]] = []
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        RecordingPopen.launched.append(self)
-
-
 def test_a_command_killed_because_its_record_failed_is_reaped(tmp_path, monkeypatch):
-    monkeypatch.setattr(RecordingPopen, "launched", [])
-    monkeypatch.setattr(subprocess, "Popen", RecordingPopen)
+    launched = record_popens(monkeypatch)
 
     with pytest.raises(OSError, match="database is locked"):
         run_to_exit(["sleep", "29.4721"], tmp_path, None, 30, tracker=Tracker(UnwritableRecords(), "t1", "gate"))
 
-    [process] = [p for p in RecordingPopen.launched if p.args == ["sleep", "29.4721"]]
-    assert process.returncode is not None
+    assert launched_with(launched, "sleep 29.4721").returncode is not None
 
 
 class StuckRecords:

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from factory.command import RunnerConfig
 from factory.harness import ClaudeHarness, Harness, stripped_env
-from factory.process import kill_tree, tail
+from factory.process import kill_tree, reaped_on_error, tail
 from factory.process_registry import Tracker
 from factory.sandbox import (
     DEFAULT_SANDBOX,
@@ -78,7 +78,9 @@ class SubprocessRunner:
                 start_new_session=True,
             )
             timed_out = False
-            with (tracker.launched(process.pid, launched_after, time.time()) if tracker else nullcontext()):
+            with reaped_on_error(process), (
+                tracker.launched(process.pid, launched_after, time.time()) if tracker else nullcontext()
+            ):
                 try:
                     process.wait(timeout=self._timeout_s)
                 except subprocess.TimeoutExpired:

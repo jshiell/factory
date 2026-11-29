@@ -15,6 +15,7 @@ from factory.runner import SubprocessRunner
 from factory.sandbox import SANDBOXES, NonoSandbox
 from factory.step import TAIL_CHARS
 from factory.task import Task, TaskState
+from recordingpopen import launched_with, record_popens
 from slowrecords import WAIT_FOR_RECORD, RecordsWrittenLate
 
 CONFIG = RunnerConfig(model="sonnet", budget_usd=0.5)
@@ -517,6 +518,21 @@ def test_guard_an_agent_whose_record_cannot_be_written_is_killed_and_the_run_rai
         runner.run(replace(task, state=TaskState.QUEUED), CONFIG)
 
     assert subprocess.run(["pgrep", "-f", "sleep 29.4712"], capture_output=True).returncode != 0
+
+
+def test_an_agent_killed_because_its_record_failed_is_reaped(tmp_path, task, monkeypatch):
+    class UnwritableRecords:
+        def write(self, record):
+            raise OSError("database is locked")
+
+    agent = fake_claude(tmp_path, "exec sleep 29.4722")
+    runner = SubprocessRunner(agent, project_subdir="proj", timeout_s=10, records=UnwritableRecords())
+    launched = record_popens(monkeypatch)
+
+    with pytest.raises(OSError, match="database is locked"):
+        runner.run(replace(task, state=TaskState.QUEUED), CONFIG)
+
+    assert launched_with(launched, agent).returncode is not None
 
 
 def test_each_plugin_dir_is_granted_read_only_to_the_sandbox(tmp_path, task):
