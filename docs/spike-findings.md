@@ -659,3 +659,11 @@ Linux was re-measured through plans 49 to 57 and O7; macOS was last measured abo
   - Whether a SameSite=Strict cookie survives a 303 after a link clicked in a cross-site context.
 
   Designed around (user, 2026-11-19): login always answers a 200 page with a same-origin link, and the guard accepts `Origin` absent or exact. The headers browsers actually send are recorded during the plan's manual browser check.
+
+## Plan 100 (selected skills and agents per stage; Linux, Claude Code 2.1.332, Haiku, `--setting-sources ""`, run by me, one run each)
+- **`--disallowedTools Skill(p:s)` does not hide a skill:** it blocks the model's call (a permission denial), but a prompt of `/p:s` still runs it, and the denied skill is still listed. So selection copies the chosen skills into a generated plugin instead.
+- Under `--setting-sources ""` no `~/.claude/skills` skill is listed; Claude Code's 13 built-in skills are.
+- **The namespace is the manifest name:** a directory `renamed-dir` with `.claude-plugin/plugin.json` `{"name": "spikeplug"}` and only `skills/alpha` and `agents/scout.md` lists `spikeplug:alpha` and agent `spikeplug:scout` only; both run, and `/spikeplug:beta` is "not installed".
+- **No manifest: the directory name.** A plugin directory `nomani` with no `plugin.json` lists `nomani:gamma`, and `/nomani:gamma` runs.
+- **Frontmatter names:** a skill directory `delta` with frontmatter `name: delta-fm` is listed as `fm:delta (fm:delta-fm)` and runs under both names. An agent file `ranger.md` with `name: ranger-fm` is listed as `fm:ranger-fm` only: an agent is called by its frontmatter name.
+- **Same-named plugins merge:** two `--plugin-dir`s `dup1` and `dup2`, both with manifest name `dup`, list `dup:one` and `dup:two`, and both run; neither is dropped.
