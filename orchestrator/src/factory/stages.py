@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from factory.audit_task import AUDIT_CONFIG, audit_task
-from factory.command import RunnerConfig
+from factory.command import RunnerConfig, ToolPolicy
 from factory.diagnose_task import DIAGNOSE_CONFIG, diagnose_task
 from factory.fix_prompt import boundary_rule, dependency_rule
 from factory.gate_sandbox import GateSandbox, build_gate_sandbox, discover_uv_tooling
@@ -54,9 +54,8 @@ def _implementer_base(settings: Settings) -> RunnerConfig:
     return RunnerConfig(
         model=settings.model,
         budget_usd=settings.budget_usd,
-        permission_mode="acceptEdits",
         allowed_tools=settings.allowed_tools,
-        disallowed_tools=("Bash", "Bash(git *)", "Glob", "NotebookEdit"),  # deny wins over any user allow rule
+        tool_policy=ToolPolicy.EDIT_NO_SHELL,
         confine=True,
         max_turns=settings.max_turns,
         append_system_prompt="You are in a git worktree; the project lives in the current directory. Do not commit. "

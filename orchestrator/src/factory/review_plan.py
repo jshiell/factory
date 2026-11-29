@@ -2,7 +2,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from factory import failure_codes
-from factory.command import RunnerConfig
+from factory.command import RunnerConfig, ToolPolicy
 from factory.digest import plan_digest
 from factory.ledger import Ledger
 from factory.readonly_stage import Infra, Modified, run_readonly_stage
@@ -23,7 +23,7 @@ REVIEW_SCHEMA = {
 REVIEW_CONFIG = RunnerConfig(
     model="sonnet",
     budget_usd=0.30,
-    disallowed_tools=("Write", "Edit", "NotebookEdit", "Bash", "Glob"),
+    tool_policy=ToolPolicy.READ_ONLY,
     confine=True,
     json_schema=REVIEW_SCHEMA,
     max_turns=8,

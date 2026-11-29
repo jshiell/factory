@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from argvutil import claude_denials, claude_permission_mode
 from factory.command import PromptTooLarge, RunnerConfig
 from factory.digest import plan_digest
 from factory.ledger import Ledger
@@ -126,8 +127,8 @@ def test_the_reviewer_is_told_a_plan_needing_a_new_dependency_is_refused():
 def test_the_review_config_is_read_only_with_an_approve_or_revise_schema():
     assert REVIEW_CONFIG.allowed_tools == ()
     assert REVIEW_CONFIG.confine is True
-    assert set(REVIEW_CONFIG.disallowed_tools) == {"Write", "Edit", "NotebookEdit", "Bash", "Glob"}
-    assert REVIEW_CONFIG.permission_mode is None
+    assert claude_denials(REVIEW_CONFIG) == {"Write", "Edit", "NotebookEdit", "Bash", "Glob"}
+    assert claude_permission_mode(REVIEW_CONFIG) is None
     assert REVIEW_SCHEMA["properties"]["verdict"]["enum"] == ["approve", "revise"]
     assert REVIEW_CONFIG.max_turns and 0 < REVIEW_CONFIG.budget_usd < 0.5
 

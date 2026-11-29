@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from argvutil import claude_denials
 from factory.audit_task import AUDIT_CONFIG, audit_task
 from factory.diagnose_task import DIAGNOSE_CONFIG
 from factory.digest import plan_digest
@@ -80,7 +81,7 @@ def test_the_implementer_config_is_the_only_one_with_write_tools_and_no_git(setu
     settings = setup[2]
     config = implementer_config(settings)
 
-    assert "Bash(git *)" in config.disallowed_tools
+    assert "Bash(git *)" in claude_denials(config)
     assert (config.budget_usd, config.max_turns, config.model) == (0.4, 30, "sonnet")
     for readonly in (PLAN_CONFIG, REVIEW_CONFIG, AUDIT_CONFIG):
         assert not {"Write", "Edit"} & set(readonly.allowed_tools)
@@ -95,7 +96,7 @@ def test_the_implementer_cannot_run_commands_whatever_the_settings_allow(setup):
 
     config = implementer_config(settings)
 
-    assert {"Bash", "Bash(git *)", "Glob", "NotebookEdit"} <= set(config.disallowed_tools)
+    assert {"Bash", "Bash(git *)", "Glob", "NotebookEdit"} <= claude_denials(config)
 
 
 def test_the_default_implementer_allow_list_is_empty_so_default_rules_confine_reads(setup):

@@ -3,6 +3,7 @@ from dataclasses import replace
 
 import pytest
 
+from argvutil import claude_denials, claude_permission_mode
 from factory.audit_task import (
     AUDIT_CONFIG,
     MAX_DIFF_BYTES,
@@ -40,8 +41,8 @@ def test_audit_prompt_contains_the_task_prompt_and_the_diff_marked_untrusted():
 def test_audit_config_is_read_only_with_a_verdict_schema_and_a_modest_budget():
     assert AUDIT_CONFIG.allowed_tools == ()
     assert AUDIT_CONFIG.confine is True
-    assert set(AUDIT_CONFIG.disallowed_tools) == {"Write", "Edit", "NotebookEdit", "Bash", "Glob"}
-    assert AUDIT_CONFIG.permission_mode is None
+    assert claude_denials(AUDIT_CONFIG) == {"Write", "Edit", "NotebookEdit", "Bash", "Glob"}
+    assert claude_permission_mode(AUDIT_CONFIG) is None
     assert AUDIT_CONFIG.json_schema["properties"]["verdict"]["enum"] == ["pass", "fail"]
     assert AUDIT_CONFIG.max_turns is not None
     assert 0 < AUDIT_CONFIG.budget_usd < 0.5

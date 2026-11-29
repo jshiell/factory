@@ -5,7 +5,7 @@ from pathlib import Path
 
 from factory import failure_codes
 from factory.audit_task import AUDIT_CONFIG
-from factory.command import MAX_PROMPT_BYTES, RunnerConfig
+from factory.command import MAX_PROMPT_BYTES, RunnerConfig, ToolPolicy
 from factory.ledger import Ledger
 from factory.readonly_stage import Infra, Modified, run_readonly_stage
 from factory.step import Runner, check_budget
@@ -29,7 +29,7 @@ DIAGNOSIS_SCHEMA = {
 
 DIAGNOSE_CONFIG = replace(
     AUDIT_CONFIG,
-    disallowed_tools=(*AUDIT_CONFIG.disallowed_tools, "WebFetch", "WebSearch"),
+    tool_policy=ToolPolicy.READ_ONLY_OFFLINE,
     json_schema=DIAGNOSIS_SCHEMA,
     append_system_prompt="You are a read-only failure diagnostician. Never try to modify files.",
 )
