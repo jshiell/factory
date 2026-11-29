@@ -23,3 +23,6 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check --output-format=github
       - run: uv run pytest -q
+      - name: The tests left the working tree clean
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check_clean_tree.py
