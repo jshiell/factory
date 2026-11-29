@@ -1,7 +1,7 @@
 import os
 from collections.abc import Iterable
 
-from factory.process import STRIPPED_ENV
+from factory.harness import stripped_env
 
 PART_LIMIT = 2000
 TOTAL_LIMIT = 6000
@@ -22,7 +22,7 @@ def bounded_evidence(parts: Iterable[tuple[str, str]]) -> str:
 
 
 def _secret_values() -> tuple[str, ...]:
-    return tuple(value for name in STRIPPED_ENV if (value := os.environ.get(name)))
+    return tuple(value for name in stripped_env() if (value := os.environ.get(name)))
 
 
 def _redacted(text: str, secrets: tuple[str, ...]) -> str:

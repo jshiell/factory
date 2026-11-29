@@ -22,6 +22,14 @@ def test_the_value_of_a_secret_environment_variable_is_redacted_even_across_the_
     assert result.endswith("plain")
 
 
+def test_every_registered_harnesss_secret_is_redacted(monkeypatch, secretive_harness):
+    monkeypatch.setenv(secretive_harness, "agent_sekrit")
+
+    result = bounded_evidence([("stderr", "saw agent_sekrit")])
+
+    assert "agent_sekrit" not in result and "[redacted]" in result
+
+
 def test_the_whole_is_cut_to_the_total_limit_keeping_the_earlier_parts():
     parts = [(f"part{n}", str(n) * PART_LIMIT) for n in range(5)]
 

@@ -10,7 +10,7 @@ from factory.command import (
     PromptTooLarge,
     RunnerConfig,
 )
-from factory.process import STRIPPED_ENV
+from factory.process import NEUTRAL_STRIPPED_ENV
 
 SANDBOX_PROFILE = "nolabs-ai/claude"
 
@@ -133,7 +133,7 @@ HARNESSES: dict[str, Harness] = {DEFAULT_HARNESS: ClaudeHarness()}
 def stripped_env() -> tuple[str, ...]:
     """The variables no agent or gate may inherit: the neutral ones plus every registered harness's secrets."""
     secrets = (name for harness in HARNESSES.values() for name in harness.secret_env)
-    return tuple(dict.fromkeys((*STRIPPED_ENV, *secrets)))
+    return tuple(dict.fromkeys((*NEUTRAL_STRIPPED_ENV, *secrets)))
 
 
 def harness_named(name: str) -> Harness:

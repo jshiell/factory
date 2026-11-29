@@ -6,8 +6,8 @@ import time
 from contextlib import nullcontext, suppress
 from typing import NamedTuple
 
-STRIPPED_ENV = (
-    "VIRTUAL_ENV", "GIT_DIR", "GIT_WORK_TREE", "ANTHROPIC_API_KEY",
+NEUTRAL_STRIPPED_ENV = (
+    "VIRTUAL_ENV", "GIT_DIR", "GIT_WORK_TREE",
     "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
 )
 

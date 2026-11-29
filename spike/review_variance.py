@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "orchestrator" / "src"))
 from forwarders import build_command, sandbox_prefix  # noqa: E402
 from factory.review_notes import capped_findings, is_required  # noqa: E402
 from factory.review_plan import REVIEW_CONFIG, build_review_prompt  # noqa: E402
-from factory.runner import STRIPPED_ENV  # noqa: E402
+from factory.harness import stripped_env  # noqa: E402
 
 PLANS = {  # frozen copies of spike/review_probe.py PLANS
     "mean": ("Add a mean function to calc",
@@ -83,7 +83,7 @@ def argv_for(goal, plan, confine):
                                   add_dirs=(str(ROOT),) if confine else ())
     if confine:
         argv = sandbox_prefix("nono", ROOT) + argv
-    env = {**{k: v for k, v in os.environ.items() if k not in STRIPPED_ENV}, **overlay}
+    env = {**{k: v for k, v in os.environ.items() if k not in stripped_env()}, **overlay}
     return argv, env
 
 
