@@ -9,6 +9,7 @@ from factory.command import (
     MAX_PROMPT_BYTES,
     PromptTooLarge,
     RunnerConfig,
+    ToolPolicy,
 )
 from factory.process import NEUTRAL_STRIPPED_ENV
 
@@ -63,6 +64,17 @@ class Harness(Protocol):
     def parse(self, stdout: str, exit_code: int) -> Outcome: ...
 
 
+_READ_ONLY_DENIALS = ("Write", "Edit", "NotebookEdit", "Bash", "Glob")
+_CLAUDE_TOOL_RULES: dict[ToolPolicy, tuple[str | None, tuple[str, ...]]] = {
+    ToolPolicy.UNRESTRICTED: (None, ()),
+    ToolPolicy.READ_ONLY: (None, _READ_ONLY_DENIALS),
+    ToolPolicy.READ_ONLY_OFFLINE: (None, (*_READ_ONLY_DENIALS, "WebFetch", "WebSearch")),
+    # deny wins over any user allow rule
+    ToolPolicy.EDIT_NO_SHELL: ("acceptEdits", ("Bash", "Bash(git *)", "Glob", "NotebookEdit")),
+}
+"""Each policy as Claude's permission mode and denied tools."""
+
+
 class ClaudeHarness:
     sandbox_profile = SANDBOX_PROFILE
     capabilities = frozenset(Capability)
@@ -73,12 +85,17 @@ class ClaudeHarness:
         self, prompt: str, config: RunnerConfig, executable: str, add_dirs: tuple[str, ...] = ()
     ) -> Invocation:
         check_prompt(prompt)
+        policy_mode, policy_denials = _CLAUDE_TOOL_RULES[config.tool_policy]
+        if policy_mode is not None and config.permission_mode is not None:
+            raise ValueError(f"tool policy {config.tool_policy} sets the permission mode; the config may not set one too")
+        permission_mode = policy_mode or config.permission_mode
+        disallowed_tools = (*policy_denials, *config.disallowed_tools)
         argv = [executable, "-p", prompt, "--output-format", "json", "--model", config.model]
         argv += ["--setting-sources", ""]
         if config.budget_usd is not None:
             argv += ["--max-budget-usd", str(config.budget_usd)]
-        if config.permission_mode is not None:
-            argv += ["--permission-mode", config.permission_mode]
+        if permission_mode is not None:
+            argv += ["--permission-mode", permission_mode]
         if config.allowed_tools:
             argv += ["--allowedTools", " ".join(config.allowed_tools)]
         if config.json_schema is not None:
@@ -87,8 +104,8 @@ class ClaudeHarness:
             argv += ["--append-system-prompt", config.append_system_prompt]
         if config.max_turns is not None:
             argv += ["--max-turns", str(config.max_turns)]
-        if config.disallowed_tools:
-            argv += ["--disallowedTools", " ".join(config.disallowed_tools)]
+        if disallowed_tools:
+            argv += ["--disallowedTools", " ".join(disallowed_tools)]
         for directory in add_dirs:
             argv += ["--add-dir", directory]
         for directory in config.plugin_dirs:
