@@ -73,6 +73,16 @@ def test_leaky_variables_are_stripped_from_the_child(tmp_path, task, monkeypatch
     assert result.stdout.strip() == "[]"
 
 
+def test_every_registered_harnesss_secret_is_stripped_from_the_child(tmp_path, task, monkeypatch, secretive_harness):
+    monkeypatch.setenv(secretive_harness, "leaked")
+    body = f'echo "[${secretive_harness}]"'
+    runner = SubprocessRunner(fake_claude(tmp_path, body), project_subdir="proj", timeout_s=10)
+
+    result = runner.run(task, CONFIG)
+
+    assert result.stdout.strip() == "[]"
+
+
 def test_non_zero_exit_code_and_stdout_are_preserved(tmp_path, task):
     runner = SubprocessRunner(fake_claude(tmp_path, 'echo partial; exit 3'), project_subdir="proj", timeout_s=10)
 

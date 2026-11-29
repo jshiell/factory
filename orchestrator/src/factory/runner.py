@@ -7,8 +7,8 @@ from contextlib import nullcontext
 from pathlib import Path
 
 from factory.command import RunnerConfig
-from factory.harness import ClaudeHarness, Harness
-from factory.process import STRIPPED_ENV, kill_tree, tail
+from factory.harness import ClaudeHarness, Harness, stripped_env
+from factory.process import kill_tree, tail
 from factory.process_registry import Tracker
 from factory.sandbox import (
     DEFAULT_SANDBOX,
@@ -99,5 +99,6 @@ class SubprocessRunner:
 
     @staticmethod
     def _child_env(overlay: dict[str, str]) -> dict[str, str]:
-        inherited = {k: v for k, v in os.environ.items() if k not in STRIPPED_ENV}
+        stripped = stripped_env()
+        inherited = {k: v for k, v in os.environ.items() if k not in stripped}
         return {**inherited, **overlay}
