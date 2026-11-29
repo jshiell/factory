@@ -46,7 +46,7 @@ def agent_runner(settings: Settings, project_subdir: str, records) -> Subprocess
         names = ", ".join(capability.value for capability in missing)
         raise SettingsError(f"harness {settings.harness!r} lacks what every stage needs: {names}")
     return SubprocessRunner(
-        settings.claude_executable, project_subdir, settings.runner_timeout_s,
+        settings.agent_executable or settings.claude_executable or harness.default_executable, project_subdir, settings.runner_timeout_s,
         sandbox=sandbox_named(settings.sandbox, settings.sandbox_executable), records=records,
         private_dirs=settings.private_dirs, harness=harness,
     )

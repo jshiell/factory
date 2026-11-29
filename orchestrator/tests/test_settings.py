@@ -42,7 +42,7 @@ def test_defaults_come_from_the_repo_and_its_project_directory_in_the_home(repo_
     assert settings.worktree_root == project / "worktrees"
     assert settings.project_subdir == "."
     assert settings.test_argv == ("uv", "run", "pytest", "-q")
-    assert settings.claude_executable == "claude"
+    assert settings.agent_executable is None and settings.claude_executable is None
     assert settings.ledger_path == project / "state" / "ledger.jsonl"
     assert settings.tasks_dir == project / "state" / "tasks"
 
@@ -162,6 +162,20 @@ def test_sandbox_executable_defaults_to_unset_and_can_be_set(repo_dir):
     write_config(repo_dir, 'sandbox_executable = "/opt/fake-nono"\n')
 
     assert load(repo_dir).sandbox_executable == "/opt/fake-nono"
+
+
+def test_agent_executable_defaults_to_unset_and_can_be_set(repo_dir):
+    assert load(repo_dir).agent_executable is None
+    write_config(repo_dir, 'agent_executable = "/opt/agent"\n')
+
+    assert load(repo_dir).agent_executable == "/opt/agent"
+
+
+def test_an_empty_agent_executable_is_rejected_naming_the_key(repo_dir):
+    write_config(repo_dir, 'agent_executable = ""\n')
+
+    with pytest.raises(SettingsError, match="agent_executable"):
+        load(repo_dir)
 
 
 def test_a_non_string_sandbox_executable_is_rejected_naming_the_key(repo_dir):

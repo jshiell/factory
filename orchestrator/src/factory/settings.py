@@ -25,7 +25,9 @@ class Settings:
     cap_usd: float = 5.0
     gate_timeout_s: float = 120.0
     runner_timeout_s: float = 300.0
-    claude_executable: str = "claude"
+    agent_executable: str | None = None
+    claude_executable: str | None = None
+    """Deprecated: read as `agent_executable`."""
     harness: str = DEFAULT_HARNESS
     sandbox: str = DEFAULT_SANDBOX
     sandbox_executable: str | None = None
@@ -106,7 +108,7 @@ _ALWAYS_ALLOWED_HOSTS = ("127.0.0.1", "localhost", "0.0.0.0")
 _HOST_NAME = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)*")
 _NUMERIC_HOST = re.compile(r"[0-9.]+")
 _PATH_KEYS = ("repo", "state_dir", "worktree_root", "home")
-_STRING_KEYS = ("project_subdir", "claude_executable", "sandbox_executable", "model", "main_branch", "harness", "sandbox", "server_host")
+_STRING_KEYS = ("project_subdir", "agent_executable", "claude_executable", "sandbox_executable", "model", "main_branch", "harness", "sandbox", "server_host")
 _PROMPT_KEYS = ("append_system_prompt",)
 _STAGES = ("plan", "review", "implement", "audit")
 _FLOAT_KEYS = ("cap_usd", "gate_timeout_s", "runner_timeout_s", "budget_usd")
@@ -368,7 +370,7 @@ def _typed(key: str, value):
         ):
             return {stage: tuple(names) for stage, names in value.items()}
     elif key in _PATH_KEYS or key in _STRING_KEYS:
-        if isinstance(value, str) and (value or key != "main_branch"):
+        if isinstance(value, str) and (value or key not in ("main_branch", "agent_executable")):
             return value
     elif key in _PROMPT_KEYS:
         if isinstance(value, str) and value:

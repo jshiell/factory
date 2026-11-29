@@ -50,6 +50,8 @@ class Harness(Protocol):
 
     sandbox_profile: str | None
     capabilities: frozenset[Capability]
+    default_executable: str
+    """The command started when no `agent_executable` is set."""
     secret_env: tuple[str, ...]
     """Environment variables holding this agent's credentials: stripped from every agent run and the gate, whichever
     harness is active, and redacted from evidence."""
@@ -64,6 +66,7 @@ class Harness(Protocol):
 class ClaudeHarness:
     sandbox_profile = SANDBOX_PROFILE
     capabilities = frozenset(Capability)
+    default_executable = "claude"
     secret_env = ("ANTHROPIC_API_KEY",)
 
     def build(

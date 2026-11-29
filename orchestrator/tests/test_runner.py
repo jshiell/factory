@@ -537,6 +537,7 @@ class EchoHarness:
     """Starts `<executable> <prompt>` with its own env; never parsed."""
 
     capabilities = frozenset(Capability)
+    default_executable = "echo-agent"
     secret_env = ()
 
     def build(self, prompt, config, executable, add_dirs=()):

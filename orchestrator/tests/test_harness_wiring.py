@@ -35,6 +35,23 @@ def test_the_eval_runner_starts_the_agent_the_way_the_configured_harness_does(tm
     assert result.stdout.strip() == "do it from-fake"
 
 
+def runner_executable(settings) -> str:
+    return agent_runner(settings, PROJECT_SUBDIR, records=None)._executable
+
+
+def test_with_no_executable_set_the_harnesss_default_executable_is_launched(tmp_path, monkeypatch):
+    monkeypatch.setitem(HARNESSES, "echo", EchoHarness())
+
+    assert runner_executable(Settings(tmp_path / "r", tmp_path / "s", tmp_path / "w", harness="echo")) == "echo-agent"
+
+
+def test_agent_executable_overrides_the_harnesss_default(tmp_path, monkeypatch):
+    monkeypatch.setitem(HARNESSES, "echo", EchoHarness())
+    settings = Settings(tmp_path / "r", tmp_path / "s", tmp_path / "w", harness="echo", agent_executable="/opt/agent")
+
+    assert runner_executable(settings) == "/opt/agent"
+
+
 def test_the_agent_runner_wraps_a_confined_run_in_the_configured_sandbox(tmp_path, monkeypatch):
     policies = []
     sandbox = type("Fake", (), {"wrap": lambda self, policy: policies.append(policy) or []})()
