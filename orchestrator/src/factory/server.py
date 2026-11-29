@@ -86,6 +86,12 @@ class ApiError(Exception):
         self.status, self.error, self.detail = status, error, detail
 
 
+def _unreadable_task(context: str, error: BaseException) -> ApiError:
+    """Log the error once and give the fixed 500 for a task record that cannot be read."""
+    log_failure(context, error)
+    return ApiError(500, "task unreadable", "task record is unreadable")
+
+
 def _error_response(request: Request, error: ApiError) -> AsciiJSONResponse:
     return AsciiJSONResponse({"error": error.error, "detail": error.detail}, status_code=error.status)
 
@@ -169,12 +175,11 @@ def api_routes(ctx, jobs, runner) -> Api:
         return AsciiJSONResponse({"tasks": tasks, "skipped": listing.skipped})
 
     def load_task(task_id: str):
-        """The task, or the fixed 500 for a record that cannot be read; only the load is translated."""
+        """The task, or the fixed 500 for a record that cannot be read; only this load is translated, not later work."""
         try:
             return service.get_task(ctx.store, task_id)
         except _UNREADABLE as error:
-            log_failure("load task", error)
-            raise ApiError(500, "task unreadable", "task record is unreadable") from None
+            raise _unreadable_task("load task", error) from None
 
     async def show_task(request: Request) -> AsciiJSONResponse:
         return AsciiJSONResponse(task_to_dict(load_task(request.path_params["task_id"])))
@@ -228,6 +233,8 @@ def api_routes(ctx, jobs, runner) -> Api:
             raise ApiError(422, "invalid waiver", str(error)) from None
         except service.PlanChanged as error:
             raise ApiError(409, "plan changed", str(error)) from None
+        except _UNREADABLE as error:  # after InvalidWaiver, a ValueError; the row broke after load_task (plan 102 D7)
+            raise _unreadable_task("approve task", error) from None
         return AsciiJSONResponse({"id": approved.id, "state": approved.state.value})
 
     async def questions(request: Request) -> AsciiJSONResponse:

@@ -4,14 +4,17 @@ from datetime import datetime
 import pytest
 
 from factory.cli import Context
+from factory.digest import plan_digest
 from factory.settings import Settings
 from factory.sqlite_db import transaction
 from factory.sqlite_ledger import SqliteLedger
 from factory.sqlite_store import SqliteTaskStore
 from factory.task import Task, TaskState
+from secondload import FailsOnSecondLoad
 from serving import served
 
 UNREADABLE_BODY = {"error": "task unreadable", "detail": "task record is unreadable"}
+PLAN = "1. do it"
 
 
 @pytest.fixture
@@ -77,3 +80,18 @@ def test_a_failure_after_the_task_loaded_is_not_reported_as_an_unreadable_task(c
 
     with served(broken) as client, pytest.raises(KeyError, match="cost_usd"):
         client.get("/repos/proj/costs?task_id=fine")
+
+
+@pytest.mark.parametrize("error", [KeyError("broken"), TypeError("broken")])
+def test_approving_a_task_whose_row_breaks_after_the_load_answers_a_fixed_500_and_logs_the_error(ctx, capsys, error):
+    ctx.store.save(Task(id="a", prompt="", state=TaskState.REVIEWED, goal="g", plan=PLAN, plan_digest=plan_digest(PLAN)))
+    wrapped = FailsOnSecondLoad(ctx.store, error)
+
+    with served(replace(ctx, store=wrapped)) as client:
+        response = client.post("/repos/proj/tasks/a/approve", json={"plan_digest": plan_digest(PLAN)})
+
+    assert response.status_code == 500
+    assert response.json() == UNREADABLE_BODY
+    assert "broken" not in response.text
+    assert len(capsys.readouterr().err.splitlines()) == 1
+    assert wrapped.loads == 2 and wrapped.saved == []
