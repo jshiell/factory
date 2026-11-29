@@ -39,6 +39,20 @@ def test_every_commented_example_in_the_template_is_a_valid_global_setting(harne
     load_repo_settings(harness, "proj")
 
 
+def test_the_template_stage_skills_example_selects_a_skill_when_enabled(harness):
+    lines = [line[3:] for line in TEMPLATE.splitlines() if line.startswith("#  ")]
+    assert lines == ["[stage_skills]", 'audit = ["my-plugin:my-skill"]']
+    skill = harness / "_shared" / "plugins" / "my-plugin" / "skills" / "my-skill"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("skill")
+    (harness / "factory.toml").write_text("\n".join(lines) + "\n")
+    (harness / "proj" / "repo").mkdir(parents=True)
+
+    settings = load_repo_settings(harness, "proj")
+
+    assert [(s.plugin, s.kind, s.name) for s in settings.stage_selections["audit"]] == [("my-plugin", "skill", "my-skill")]
+
+
 def test_init_refuses_to_overwrite_an_existing_global_config(harness):
     harness.mkdir()
     (harness / "factory.toml").write_text('model = "opus"\n')

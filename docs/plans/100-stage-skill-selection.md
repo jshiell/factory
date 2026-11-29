@@ -189,3 +189,7 @@ Step 0 (`skillspike/run3.sh`, same setup, one run each):
   `plugin_digest.py`, which the plan named only for digests, because `settings.py` and assembly both need it.
   `settings.py` imports `GRILLING_PLUGIN_DIR` from `plan_task.py` (no import cycle). Also refuses a symlinked
   `skills` or `agents` directory, which the plan's per-file checks implied but did not list.
+- Step 7: the plan says the two template examples can be enabled together, but the template's global
+  `plugins = ["my-plugin"]` loads `my-plugin` whole for `audit` too, so enabling every example would trip the
+  manifest-name check. The lines are as planned; the prose says a stage may not also load the plugin whole, and the
+  new test loads the `[stage_skills]` example on its own.

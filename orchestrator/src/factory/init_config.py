@@ -32,6 +32,11 @@ TEMPLATE = '''\
 # Per-stage plugins, added to the global plugins for that stage only.
 # [stage_plugins]
 # review = ["my-plugin"]
+
+# Per-stage skills ([stage_skills]) and agents ([stage_agents]), chosen one by one as "plugin:name" from a plugin
+# under <home>/_shared/plugins/. A stage may not also load that plugin whole. Copied at startup: restart to pick up edits.
+#  [stage_skills]
+#  audit = ["my-plugin:my-skill"]
 '''
 
 
