@@ -178,6 +178,37 @@ def test_an_empty_agent_executable_is_rejected_naming_the_key(repo_dir):
         load(repo_dir)
 
 
+def test_a_files_claude_executable_is_read_as_agent_executable_with_a_warning_naming_the_file(repo_dir):
+    config = write_config(repo_dir, 'claude_executable = "/opt/claude"\n')
+
+    settings = load(repo_dir)
+
+    assert settings.agent_executable == "/opt/claude"
+    (warning,) = settings.warnings
+    assert "claude_executable" in warning and "agent_executable" in warning and str(config) in warning
+
+
+def test_one_file_setting_both_executable_keys_is_rejected_naming_both(repo_dir):
+    write_config(repo_dir, 'claude_executable = "/a"\nagent_executable = "/b"\n')
+
+    with pytest.raises(SettingsError, match=r"agent_executable.*claude_executable|claude_executable.*agent_executable"):
+        load(repo_dir)
+
+
+def test_a_repo_claude_executable_beats_a_global_agent_executable(repo_dir, global_config):
+    global_config.write_text('agent_executable = "/global"\n')
+    write_config(repo_dir, 'claude_executable = "/repo"\n')
+
+    assert load(repo_dir).agent_executable == "/repo"
+
+
+def test_claude_executable_with_another_harness_is_refused(repo_dir, secretive_harness):
+    write_config(repo_dir, 'harness = "secretive"\nclaude_executable = "/opt/claude"\n')
+
+    with pytest.raises(SettingsError, match=r"claude_executable.*secretive"):
+        load(repo_dir)
+
+
 def test_a_non_string_sandbox_executable_is_rejected_naming_the_key(repo_dir):
     write_config(repo_dir, "sandbox_executable = 3\n")
 

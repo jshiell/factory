@@ -138,22 +138,39 @@ def load_repo_settings(home: Path, name: str, config: Path | None = None) -> Set
         if not config.exists():
             raise SettingsError(f"config file not found: {config}")
     global_path = home / "factory.toml"
-    global_layer = _global_layer(global_path) if global_path.exists() else {}
+    global_layer, global_warnings = _aliased(_global_layer(global_path) if global_path.exists() else {}, global_path)
     if path.exists() and (moved := sorted(set(_read(path)) & set(_FIXED_LAYOUT_KEYS))):
         raise SettingsError(f"{moved[0]} is not allowed in the repo config {path}: the layout is fixed under {project}")
     _check_no_old_layout(repo)
-    typed = _merged(global_layer, _layer(path) if path.exists() else {})
+    repo_layer, repo_warnings = _aliased(_layer(path) if path.exists() else {}, path)
+    alias_warnings = global_warnings + repo_warnings
+    typed = _merged(global_layer, repo_layer)
     typed.pop("home", None)
+    if alias_warnings and (harness := typed.get("harness", DEFAULT_HARNESS)) != "claude":
+        raise SettingsError(
+            f"claude_executable starts Claude, but the harness is {harness!r}; set agent_executable instead"
+        )
     state_dir = project / "state"
     _check_no_in_repo_state(repo / ".factory", state_dir)
     settings = replace(
         Settings(repo, state_dir, project / "worktrees"), plugin_dirs=_plugin_dirs(typed.get("plugins", ()), home),
         stage_plugin_dirs={stage: _plugin_dirs(names, home) for stage, names in typed.get("stage_plugins", {}).items()},
-        warnings=_project_subdir_warnings(repo, typed), home=home, **typed,
+        warnings=alias_warnings + _project_subdir_warnings(repo, typed), home=home, **typed,
     )
     _check_project_subdir(settings.project_subdir)
     _check_known(settings)
     return settings
+
+
+def _aliased(layer: dict, path: Path) -> tuple[dict, tuple[str, ...]]:
+    """The layer with a deprecated `claude_executable` read as `agent_executable`, and the warning saying so."""
+    if "claude_executable" not in layer:
+        return layer, ()
+    if "agent_executable" in layer:
+        raise SettingsError(f"{path} sets both agent_executable and claude_executable; keep agent_executable only")
+    aliased = {key: value for key, value in layer.items() if key != "claude_executable"}
+    aliased["agent_executable"] = layer["claude_executable"]
+    return aliased, (f"claude_executable in {path} is deprecated; rename it agent_executable",)
 
 
 def _check_known(settings: Settings) -> None:
