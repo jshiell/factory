@@ -193,3 +193,5 @@ Step 0 (`skillspike/run3.sh`, same setup, one run each):
   `plugins = ["my-plugin"]` loads `my-plugin` whole for `audit` too, so enabling every example would trip the
   manifest-name check. The lines are as planned; the prose says a stage may not also load the plugin whole, and the
   new test loads the `[stage_skills]` example on its own.
+- Step 4 (`d1e4f65`): `selection_digest(manifest, plugin, sources)` takes the source plugin root too, which the
+  plan's `(manifest_name, files)` left out: the digest hashes paths relative to it.

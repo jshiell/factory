@@ -624,6 +624,12 @@ def link_agent(home):
     (real.parent / "s.md").symlink_to(real)
 
 
+def link_kind_dir(home, real):
+    plugin = home / "_shared" / "plugins" / "p"
+    plugin.mkdir(parents=True)
+    (plugin / real.name).symlink_to(real)
+
+
 @pytest.mark.parametrize(
     "key,setup,problem",
     [
@@ -632,6 +638,8 @@ def link_agent(home):
         ("stage_skills", link_skill_md, "skills/s/SKILL.md is a symlink"),
         ("stage_skills", link_skill_dir, "skills/s is a symlink"),
         ("stage_agents", link_agent, "agents/s.md is a symlink"),
+        ("stage_skills", lambda h: link_kind_dir(h, make_skill(h, "q", "s").parent), "skills is a symlink"),
+        ("stage_agents", lambda h: link_kind_dir(h, make_agent(h, "q", "s").parent), "agents is a symlink"),
     ],
 )
 def test_a_selection_must_name_a_real_skill_or_agent_file(repo_dir, factory_home, key, setup, problem):
