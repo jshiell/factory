@@ -2,6 +2,8 @@
 
 The guard reads rendered pages with the stdlib HTML parser. Data (ids, goal and plan text, codes) is seeded as
 lower-case `zdata-...` values: the guard skips them and the paired test checks they are shown verbatim."""
+import tempfile
+
 import pytest
 from starlette.testclient import TestClient
 
@@ -10,9 +12,11 @@ from factory.digest import plan_digest
 from factory.gate_cache import OrphanCache, OrphanScan
 from factory.review_notes import MAX_ITEMS
 from factory.server import load_or_create_token
+from factory.settings import harness_home
 from factory.sqlite_db import transaction
 from factory.task import Task, TaskState
 from serving import repos_app
+from webclone import FakeGh
 from webhelpers import add
 from webmerge import _audit_task
 from webposts import same_origin_headers
@@ -159,6 +163,20 @@ def post_page(path, data, state=None):
     return fetch
 
 
+def clone_post_page(repository, runner):
+    """The page the clone form's POST gives, with a fake runner and a throwaway home; the real home is untouched."""
+    def fetch(client, ctx):
+        real_home = harness_home()
+        before = sorted(real_home.iterdir()) if real_home.exists() else None
+        with tempfile.TemporaryDirectory() as home, pytest.MonkeyPatch.context() as patch:
+            patch.setenv("FACTORY_HOME", f"{home}/fh")
+            client.app.state.clone_run = runner()
+            text = client.post("/ui/repos/new", data={"repository": repository}, headers=same_origin_headers()).text
+        assert (sorted(real_home.iterdir()) if real_home.exists() else None) == before
+        return text
+    return fetch
+
+
 def unreadable_task_page(client, ctx):
     with transaction(ctx.settings.db_path) as conn:
         conn.execute("INSERT INTO tasks (id, state, data) VALUES (?, 'queued', 'not json')", (TASK,))
@@ -196,6 +214,7 @@ PAGES: dict = {
     "answer": (confirm_page(TaskState.OPEN_QUESTIONS, "answer", **ANSWER_FIELDS), (GOAL, f"{DATA_PREFIX}title")),
     "new task": (new_task_page, ()),
     "clone page": (get_page("/ui/repos/new"), ()),
+    "cloned": (clone_post_page("owner/repo", FakeGh), ()),
     "retry, from scratch": (confirm_page(TaskState.FAILED, "retry"), (GOAL,)),
     "retry, keeping the plan": (confirm_page(TaskState.FAILED, "retry", **RETRY_FIELDS), (GOAL, f"{DATA_PREFIX}audit")),
     "merge": (merge_page(False), (GOAL, f"{DATA_PREFIX}audit")),

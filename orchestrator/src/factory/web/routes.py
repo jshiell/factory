@@ -4,7 +4,9 @@ import subprocess
 from collections.abc import Callable
 from contextlib import aclosing
 from dataclasses import dataclass
+from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs, quote
 
 import jinja2
@@ -17,15 +19,18 @@ from factory import answer_questions, approve_plan, service
 from factory.abandon_task import can_abandon
 from factory.advance import can_advance
 from factory.audit_gaps import gaps_to_carry
+from factory.clone_repo import clone_repository, github_slug
 from factory.diagnose_task import can_diagnose
 from factory.digest import plan_digest
 from factory.failure_codes import explain
 from factory.ids import InvalidTaskId
+from factory.init_config import ensure_global_config
 from factory.merge_task import MergeRefused, can_merge
 from factory.rebase_task import can_rebase
 from factory.recover_task import can_recover
 from factory.retry_task import RetryRefused, can_retry
 from factory.review_notes import capped_findings, dropped_required_warning
+from factory.settings import harness_home
 from factory.store import TaskNotFound
 from factory.task import InvalidTransition, Task, TaskState
 from factory.textsafe import escape_control
@@ -759,6 +764,25 @@ async def _clone_page(request: Request) -> HTMLResponse:
     return _clone_page_with(None, "")
 
 
+async def _clone(request: Request) -> HTMLResponse:
+    try:
+        repository = _single(await _read_form(request), "repository")
+        if repository is None:
+            raise _BadForm
+    except _BadForm:
+        return _bad_form_page()
+    io = SimpleNamespace(stdout=StringIO(), stderr=StringIO())
+    await asyncio.to_thread(clone_repository, repository.strip(), io, request.app.state.clone_run)
+    destination = harness_home() / github_slug(repository.strip())[1] / "repo"
+    config_written, warning = None, None
+    try:
+        config_written = ensure_global_config()
+    except OSError:
+        warning = "Could not write the global configuration."
+    return HTMLResponse(_TEMPLATES.get_template("repo_cloned.html").render(
+        destination=str(destination), config_written=config_written and str(config_written), warning=warning))
+
+
 def _as_sentence(text: str) -> str:
     """The shared InvalidInput text (also sent in JSON) as a capitalised sentence with a full stop."""
     sentence = text[:1].upper() + text[1:]
@@ -847,7 +871,7 @@ def repos_ui_routes() -> list[Route | Mount]:
     """The UI of the multi-repo server."""
     return [Route("/ui", _ui_without_slash, methods=["GET"]), Route("/ui/", _repos_index, methods=["GET"]),
             Route("/ui/tasks/new", _new_task_page, methods=["GET"]), Route("/ui/tasks/new", _new_task, methods=["POST"]),
-            Route("/ui/repos/new", _clone_page, methods=["GET"]),
+            Route("/ui/repos/new", _clone_page, methods=["GET"]), Route("/ui/repos/new", _clone, methods=["POST"]),
             Route("/ui/events", _repos_events, methods=["GET"]),
             Route("/ui/jobs", _repos_jobs_page, methods=["GET"]), Route("/ui/costs", _repos_costs_page, methods=["GET"]),
             Route("/ui/repos/{repo}/clean", _clean_page, methods=["GET"]),

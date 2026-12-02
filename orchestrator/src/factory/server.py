@@ -6,6 +6,7 @@ import re
 import secrets
 import stat
 import subprocess
+import threading
 from contextlib import ExitStack, asynccontextmanager, contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -35,6 +36,7 @@ from factory.audit_report import load_records, render
 from factory.audit_task import AUDIT_CONFIG
 from factory.clean_tasks import clean_candidates, clean_tasks, remove_orphan_caches
 from factory.cli import _new_eval_dir
+from factory.clone_repo import run_with_timeout
 from factory.digest import plan_digest
 from factory.gate_cache import orphan_caches
 from factory.ids import InvalidTaskId
@@ -511,6 +513,7 @@ def _build_repos_app(registry: RepoRegistry, clock=datetime.now) -> Starlette:
     app.state.login_codes, app.state.sessions = LoginCodes(clock), Sessions()
     app.state.keepalive_seconds = 15
     app.state.request_stop = stopping.request
+    app.state.clone_run, app.state.clone_lock = run_with_timeout, threading.Lock()
     return app
 
 

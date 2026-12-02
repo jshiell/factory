@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<p>Cloned into <code>{{ destination }}</code>.</p>
+{% if config_written %}<p>Wrote the global configuration to <code>{{ config_written }}</code>.</p>{% endif %}
+{% if warning %}<p class="error">{{ warning }}</p>{% endif %}
+<p>Restart the server (<code>factory serve</code>) to pick up the new repo.</p>
+<p><a href="/ui/">Back to the task list</a></p>
+{% endblock %}
