@@ -33,3 +33,48 @@ def test_an_empty_registry_is_valid():
     assert registry.started_names == ()
     with pytest.raises(UnknownRepo, match="no repos"):
         registry.get("x")
+
+
+def test_add_makes_a_new_repo_available():
+    registry = RepoRegistry({"a": 1}, {})
+
+    registry.add({"b": 2}, {})
+
+    assert registry.get("b") == 2
+    assert registry.started_names == ("a", "b")
+
+
+def test_add_replaces_the_skipped_repos_with_the_new_reasons():
+    registry = RepoRegistry({}, {"x": "old"})
+
+    registry.add({}, {"y": "new"})
+
+    assert registry.skipped == {"y": "new"}
+    with pytest.raises(UnknownRepo, match=r"y.*new"):
+        registry.get("y")
+
+
+def test_add_drops_a_skipped_name_that_started():
+    registry = RepoRegistry({}, {"x": "old"})
+
+    registry.add({"x": 1}, {"x": "stale"})
+
+    assert registry.get("x") == 1
+    assert registry.skipped == {}
+
+
+def test_add_never_removes_a_started_repo():
+    registry = RepoRegistry({"a": 1}, {})
+
+    registry.add({}, {})
+
+    assert registry.get("a") == 1
+
+
+def test_a_held_started_names_tuple_is_unaffected_by_add():
+    registry = RepoRegistry({"a": 1}, {})
+    before = registry.started_names
+
+    registry.add({"b": 2}, {})
+
+    assert before == ("a",)

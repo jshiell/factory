@@ -28,6 +28,11 @@ class RepoRegistry:
     def started_names(self) -> tuple[str, ...]:
         return tuple(sorted(self._started))
 
+    def add(self, started: dict, skipped: dict[str, str]) -> None:
+        """Merge newly started repos and replace the skipped ones; a started repo is never removed."""
+        self._started.update(started)
+        self.skipped = {name: why for name, why in skipped.items() if name not in self._started}
+
     def get(self, name: str):
         if name in self._started:
             return self._started[name]
