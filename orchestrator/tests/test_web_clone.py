@@ -1,8 +1,11 @@
+import os
 import subprocess
+from pathlib import Path
 
 import pytest
 
 from factory.init_config import TEMPLATE
+from factory.server import RescanResult
 from factory.settings import SettingsError
 from webclone import FakeGh
 from webposts import same_origin_headers
@@ -26,13 +29,70 @@ def clone(client, repository="owner/repo"):
     return client.post("/ui/repos/new", data={"repository": repository}, headers=same_origin_headers())
 
 
-def test_a_clone_runs_gh_into_the_home_and_names_the_destination_and_the_restart(client, gh, home):
+def test_a_clone_runs_gh_into_the_home_and_names_the_destination(client, gh, home):
     response = clone(client)
 
     assert response.status_code == 200
     assert gh.calls[0] == ["gh", "repo", "clone", "github.com/owner/repo", str(home / "repo" / "repo"), "--no-upstream"]
     assert str(home / "repo" / "repo") in response.text
-    assert "restart the server" in response.text.lower()
+    assert "restart" not in response.text.lower()
+
+
+class FakeRescan:
+    """A rescan that returns `result` and records what the home held when it ran."""
+
+    def __init__(self):
+        self.result, self.seen = RescanResult(), []
+
+    async def __call__(self):
+        self.seen.append(sorted(p.name for p in Path(os.environ["FACTORY_HOME"]).glob("*")))
+        return self.result
+
+
+@pytest.fixture
+def rescan(client):
+    client.app.state.rescan = FakeRescan()
+    return client.app.state.rescan
+
+
+def test_a_clone_rescans_once_after_the_repo_and_config_are_written(client, gh, rescan):
+    clone(client)
+
+    assert rescan.seen == [["_shared", "factory.toml", "repo"]]
+
+
+def test_a_cloned_repo_the_rescan_started_is_said_to_be_served(client, gh, rescan):
+    rescan.result = RescanResult(started=("repo",))
+
+    text = clone(client).text
+
+    assert "repo is now served" in text.lower()
+    assert "rescan repos" not in text.lower()
+
+
+def test_a_cloned_repo_the_rescan_skipped_shows_the_escaped_reason_and_the_rescan_hint(client, gh, rescan):
+    rescan.result = RescanResult(skipped={"repo": "settings error: <b>x</b>"})
+
+    text = clone(client).text
+
+    assert "settings error: &lt;b&gt;x&lt;/b&gt;" in text and "<b>x</b>" not in text
+    assert "Rescan repos" in text
+
+
+def test_a_cloned_repo_the_rescan_did_not_find_is_not_live_yet(client, gh, rescan):
+    text = clone(client).text
+
+    assert "not live yet" in text and "Rescan repos" in text
+
+
+@pytest.mark.parametrize("result", [RescanResult(busy=True), RescanResult(failed=True)])
+def test_a_clone_whose_rescan_could_not_run_warns_and_still_succeeds(client, gh, rescan, result):
+    rescan.result = result
+
+    response = clone(client)
+
+    assert response.status_code == 200
+    assert "could not be rescanned" in response.text and "Rescan repos" in response.text
 
 
 def test_a_clone_writes_the_global_template_when_none_exists_and_says_so(client, gh, home):

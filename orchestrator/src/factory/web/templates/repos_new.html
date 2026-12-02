@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<p>Clone a repo into the harness home. It is served after the next restart.</p>
+<p>Clone a repo into the harness home. It is served once the server rescans for repos.</p>
 {% if message %}<pre class="error">{{ message }}</pre>{% endif %}
 <form method="post" action="/ui/repos/new">
 <p><label>Repository <input type="text" name="repository" value="{{ repository }}" size="50" required></label></p>

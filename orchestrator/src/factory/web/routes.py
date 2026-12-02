@@ -802,8 +802,11 @@ async def _clone_locked(request: Request, spec: str, shown: str) -> HTMLResponse
         return _clone_page_with(_shown_error(_as_sentence(str(error))), shown, status_code=422)
     except SettingsError as error:
         return _clone_page_with(_shown_error(_as_sentence(str(error))), shown, status_code=409)
+    found = await request.app.state.rescan()
     return HTMLResponse(_TEMPLATES.get_template("repo_cloned.html").render(
-        destination=str(destination), config_written=config_written and str(config_written), warning=warning))
+        destination=str(destination), config_written=config_written and str(config_written), warning=warning,
+        name=destination.parent.name, started=found.started, rescan_unavailable=found.busy or found.failed,
+        skipped={name: _shown_error(reason) for name, reason in found.skipped.items()}))
 
 
 async def _rescan(request: Request) -> HTMLResponse:

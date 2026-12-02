@@ -3,6 +3,15 @@
 <p>Cloned into <code>{{ destination }}</code>.</p>
 {% if config_written %}<p>Wrote the global configuration to <code>{{ config_written }}</code>.</p>{% endif %}
 {% if warning %}<p class="error">{{ warning }}</p>{% endif %}
-<p>Restart the server (<code>factory serve</code>) to pick up the new repo.</p>
+{% if rescan_unavailable %}
+<p class="error">The new repo could not be rescanned. Use Rescan repos on the index.</p>
+{% elif name in started %}
+<p>The repo is now served.</p>
+{% elif name in skipped %}
+<p class="error">The repo was not started: {{ skipped[name] }}</p>
+<p>Fix that, then use Rescan repos on the index.</p>
+{% else %}
+<p>The repo is not live yet. Use Rescan repos on the index.</p>
+{% endif %}
 <p><a href="/ui/">Back to the task list</a></p>
 {% endblock %}
