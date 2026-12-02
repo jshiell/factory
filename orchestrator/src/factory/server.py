@@ -8,7 +8,7 @@ import stat
 import subprocess
 import threading
 from contextlib import ExitStack, asynccontextmanager, contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from http.cookies import SimpleCookie
 from pathlib import Path
@@ -491,7 +491,21 @@ async def _no_such_repo_route(request: Request) -> AsciiJSONResponse:
     raise ApiError(404, "not found", "no such route")
 
 
-def _build_repos_app(registry: RepoRegistry, clock=datetime.now) -> Starlette:
+@dataclass(frozen=True)
+class RescanResult:
+    """What a rescan did: the repos it started, every repo now skipped, or that it was busy or failed."""
+
+    started: tuple[str, ...] = ()
+    skipped: dict[str, str] = field(default_factory=dict)
+    busy: bool = False
+    failed: bool = False
+
+
+def _no_new_repos():
+    return {}, {}
+
+
+def _build_repos_app(registry: RepoRegistry, clock=datetime.now, rescan=None) -> Starlette:
     """One app serving every started repo under /repos/<name>, with one job worker for all of them."""
     changes, stopping, runner = TaskChanges(), StopRequest(), JobRunner()
     mounts = [Route("/repos", _list_repos, methods=["GET"]), Route("/ui-login-codes", _ui_login_code, methods=["POST"])]
@@ -518,6 +532,41 @@ def _build_repos_app(registry: RepoRegistry, clock=datetime.now) -> Starlette:
     app.state.keepalive_seconds = 15
     app.state.request_stop = stopping.request
     app.state.clone_run, app.state.clone_lock = run_with_timeout, threading.Lock()
+    app.state.rescan_lock = rescan_lock = threading.Lock()
+    source = rescan or _no_new_repos
+
+    async def run_rescan() -> RescanResult:
+        # The lock is released here, not by the caller: a cancelled request must not free it while the thread still runs.
+        try:
+            started, skipped = await asyncio.to_thread(source)
+            # No await from here to the notify: nothing renders or routes between wiring a repo and publishing it.
+            wired = []
+            for name, ctx in sorted(started.items()):
+                if name in registry.started_names:
+                    continue
+                try:
+                    mount = start_repo(name, ctx)
+                except Exception as error:
+                    log_failure(f"start repo {name}", error)
+                    skipped[name] = WITHHELD_REASON
+                    continue
+                app.router.routes.insert(app.router.routes.index(catch_all), mount)
+                wired.append(name)
+            registry.add({name: started[name] for name in wired}, skipped)
+            changes.notify()
+            return RescanResult(started=tuple(wired), skipped=dict(registry.skipped))
+        except Exception as error:
+            log_failure("rescan", error)
+            return RescanResult(failed=True)
+        finally:
+            rescan_lock.release()
+
+    async def rescan_repos() -> RescanResult:
+        if not rescan_lock.acquire(blocking=False):
+            return RescanResult(busy=True)
+        return await asyncio.shield(asyncio.ensure_future(run_rescan()))
+
+    app.state.rescan = rescan_repos
     return app
 
 
@@ -659,9 +708,10 @@ class _Guard:
         return None
 
 
-def create_secured_repos_app(registry: RepoRegistry, token: str, allowed_hosts, clock=datetime.now):
-    """The app `factory serve` runs: every repo behind one guard."""
-    app = _build_repos_app(registry, clock)
+def create_secured_repos_app(registry: RepoRegistry, token: str, allowed_hosts, clock=datetime.now, rescan=None):
+    """The app `factory serve` runs: every repo behind one guard. `rescan` is a blocking source of repos found after
+    startup, returning (contexts to start, skipped name -> reason); without one a rescan starts nothing."""
+    app = _build_repos_app(registry, clock, rescan)
     guarded = _Guard(app, token, allowed_hosts)
     guarded.state = app.state
     return guarded
