@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<p>Clone a repo into the harness home. It is served after the next restart.</p>
+{% if message %}<pre class="error">{{ message }}</pre>{% endif %}
+<form method="post" action="/ui/repos/new">
+<p><label>Repository <input type="text" name="repository" value="{{ repository }}" size="50" required></label></p>
+<p>For example <code>owner/repo</code> or a GitHub URL.</p>
+<button type="submit">Clone repo</button>
+</form>
+<p><a href="/ui/">Back to the task list</a></p>
+{% endblock %}

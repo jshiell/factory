@@ -750,6 +750,15 @@ async def _new_task_page(request: Request) -> HTMLResponse:
     return _new_task_page_with(None, "", grill, repos=names, selected=selected)
 
 
+def _clone_page_with(message: str | None, repository: str, status_code: int = 200) -> HTMLResponse:
+    return HTMLResponse(_TEMPLATES.get_template("repos_new.html").render(
+        message=message, repository=repository), status_code=status_code)
+
+
+async def _clone_page(request: Request) -> HTMLResponse:
+    return _clone_page_with(None, "")
+
+
 def _as_sentence(text: str) -> str:
     """The shared InvalidInput text (also sent in JSON) as a capitalised sentence with a full stop."""
     sentence = text[:1].upper() + text[1:]
@@ -838,6 +847,7 @@ def repos_ui_routes() -> list[Route | Mount]:
     """The UI of the multi-repo server."""
     return [Route("/ui", _ui_without_slash, methods=["GET"]), Route("/ui/", _repos_index, methods=["GET"]),
             Route("/ui/tasks/new", _new_task_page, methods=["GET"]), Route("/ui/tasks/new", _new_task, methods=["POST"]),
+            Route("/ui/repos/new", _clone_page, methods=["GET"]),
             Route("/ui/events", _repos_events, methods=["GET"]),
             Route("/ui/jobs", _repos_jobs_page, methods=["GET"]), Route("/ui/costs", _repos_costs_page, methods=["GET"]),
             Route("/ui/repos/{repo}/clean", _clean_page, methods=["GET"]),

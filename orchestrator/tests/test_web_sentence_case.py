@@ -195,6 +195,7 @@ PAGES: dict = {
     "reject": (confirm_page(TaskState.REVIEWED, "reject"), (GOAL,)),
     "answer": (confirm_page(TaskState.OPEN_QUESTIONS, "answer", **ANSWER_FIELDS), (GOAL, f"{DATA_PREFIX}title")),
     "new task": (new_task_page, ()),
+    "clone page": (get_page("/ui/repos/new"), ()),
     "retry, from scratch": (confirm_page(TaskState.FAILED, "retry"), (GOAL,)),
     "retry, keeping the plan": (confirm_page(TaskState.FAILED, "retry", **RETRY_FIELDS), (GOAL, f"{DATA_PREFIX}audit")),
     "merge": (merge_page(False), (GOAL, f"{DATA_PREFIX}audit")),
