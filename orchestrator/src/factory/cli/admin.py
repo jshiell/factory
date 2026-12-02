@@ -67,11 +67,26 @@ def _serve(args, io, ctx) -> int:
             warning = _bind_warning(host, port, settings.server_allowed_hosts)
             if warning:
                 print(warning, file=io.stderr)
-            ctx.serve(create_secured_repos_app(claimed.registry, token, settings.server_allowed_hosts, ctx.clock), host, port)
+            rescan = _rescan_source(ctx, claimed, io) if ctx.rescan_repos else None
+            ctx.serve(create_secured_repos_app(claimed.registry, token, settings.server_allowed_hosts, ctx.clock, rescan), host, port)
     except (StartRefused, TokenFileUnsafe) as refused:
         print(escape_control(str(refused)), file=io.stderr)
         return 1
     return 0
+
+
+def _rescan_source(ctx, claimed, io):
+    """A blocking source of repos found since startup. It reads the started set when called, so a second rescan
+    never rebuilds what the first started, and reports its reaps and skips as startup does."""
+    def source():
+        found, skipped = ctx.rescan_repos(frozenset(claimed.registry.started_names))
+        started, skipped, reaped = claimed.claim_more(found, skipped)
+        for name, result in reaped.items():
+            _print_reaped(result.killed, result.discarded, io, repo=name)
+        for name, why in sorted(skipped.items()):
+            print(escape_control(f"skipped repo {name}: {why}"), file=io.stderr)
+        return started, skipped
+    return source
 
 
 def _clone(spec: str, io: IO) -> int:
