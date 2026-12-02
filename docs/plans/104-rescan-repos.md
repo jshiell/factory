@@ -166,3 +166,10 @@ What grounding found:
   (index, wiring, registry and serve behaviour; extended or re-run).
 
 ## Deviations
+- 13e64ad: `tests/test_server_startup.py` regex updated for the new refusal text ("rescan or start again"), as the plan said.
+- 851ef31, a66a5c1: the plan named `test_cli_serve_repos.py`, which does not exist. The tests are in `tests/test_serve_rescan.py` (new), `tests/test_server_rescan.py` (new) and `tests/servecli.py` (`make_server` gained a `later=` option).
+- 851ef31: `RescanResult` also has `busy` (a rescan refused because another runs), beside `started`, `skipped` and `failed`.
+- a66a5c1: the rescan source returns `(started, skipped)`; the reaped-orphan and skipped lines are printed by `_serve`'s wrapper (`_rescan_source`), not by the source's caller.
+- 3bd34cd: the result page names the started repos instead of linking them, because the UI has no per-repo page; the index already shows them.
+- d34950e: `repos_new.html` now says "It is served once the server rescans for repos." in place of "after the next restart".
+- The `docs/todo.md` item named plan 103; it is ticked as plan 104 (file not committed).
