@@ -246,3 +246,26 @@ def test_a_spec_typed_with_a_prefix_keeps_its_protocol_as_the_canonical_url(spec
 
 def test_a_bare_slugs_dot_git_is_dropped_and_its_case_kept():
     assert gh_target("Owner/Repo.git") == "github.com/Owner/Repo"
+
+
+def test_a_timed_out_clone_removes_the_partial_checkout_and_the_directories_it_made(harness):
+    def hangs(argv, **kwargs):
+        destination = Path(argv[4])
+        (destination / ".git").mkdir(parents=True)
+        raise subprocess.TimeoutExpired(argv, 7)
+
+    code, _, err = run_clone("o/r", hangs)
+
+    assert code == 1
+    assert "clone timed out after 7 seconds" in err
+    assert not (harness / "r").exists()
+
+
+def test_a_failed_clone_prints_what_gh_said(harness):
+    def fails(argv, **kwargs):
+        return SimpleNamespace(returncode=1, stderr="boom")
+
+    code, _, err = run_clone("o/r", fails)
+
+    assert code == 1
+    assert "boom" in err

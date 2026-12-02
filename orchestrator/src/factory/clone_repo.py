@@ -1,5 +1,6 @@
 import os
 import re
+import shutil
 import subprocess
 from contextlib import suppress
 from pathlib import Path
@@ -85,9 +86,16 @@ def clone_repository(spec: str, io, run=_run) -> int:
     except FileNotFoundError:
         print("gh is not installed; factory clone needs the gh CLI, logged in", file=io.stderr)
         return 1
+    except subprocess.TimeoutExpired as expired:
+        print(f"clone timed out after {expired.timeout:g} seconds", file=io.stderr)
+        shutil.rmtree(destination, ignore_errors=True)
+        _remove_all_if_empty(created)
+        return 1
     if completed.returncode != 0:
-        for directory in created:
-            _remove_if_empty(directory)
+        stderr = getattr(completed, "stderr", None)
+        if stderr:
+            print(stderr, file=io.stderr)
+        _remove_all_if_empty(created)
         return 1
     origin = run(["git", "-C", str(destination), "remote", "get-url", "origin"],
                  stdin=subprocess.DEVNULL, capture_output=True, text=True)
@@ -100,6 +108,11 @@ def clone_repository(spec: str, io, run=_run) -> int:
 def _missing_ancestors(path: Path) -> list[Path]:
     """The directories above path that do not exist yet, deepest first."""
     return [parent for parent in path.parents if not parent.exists()]
+
+
+def _remove_all_if_empty(directories: list[Path]) -> None:
+    for directory in directories:
+        _remove_if_empty(directory)
 
 
 def _remove_if_empty(directory: Path) -> None:
