@@ -134,4 +134,4 @@ What grounding found:
 
 ## Deviations
 
-- Cycle 2 (36f66ad): the runner tests are in `tests/test_clone_runner.py`, not `test_clone_repo.py`, and the shared `FakeGh` lives in `tests/webclone.py`.
+- Cycle 2 (36f66ad): the runner tests are in `tests/test_clone_runner.py`, not `test_clone_repo.py`, and the shared `FakeGh` lives in `tests/webclone.py` (added in a11a504, cycle 5). README Quick start (line 19) is unchanged; line 24 now mentions the browser clone, and line 26 is about tasks and stays accurate.
