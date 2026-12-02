@@ -11,7 +11,7 @@ from factory.clean_tasks import Candidate
 from factory.digest import plan_digest
 from factory.gate_cache import OrphanCache, OrphanScan
 from factory.review_notes import MAX_ITEMS
-from factory.server import load_or_create_token
+from factory.server import RescanResult, load_or_create_token
 from factory.settings import harness_home
 from factory.sqlite_db import transaction
 from factory.task import Task, TaskState
@@ -24,6 +24,7 @@ from websentence import DATA_PREFIX, sentence_case_violations
 
 pytest_plugins = ["webfixtures", "webmerge"]
 
+FORM = {"Content-Type": "application/x-www-form-urlencoded"}
 REPO = f"{DATA_PREFIX}proj"  # a repo name is data too: shown as stored
 GOAL = f"{DATA_PREFIX}goal"
 FAILURE = f"{DATA_PREFIX}failure"
@@ -177,6 +178,16 @@ def clone_post_page(repository, runner):
     return fetch
 
 
+def rescan_post_page(result):
+    """The page the rescan button's POST gives, with the app's rescan replaced by one that returns `result`."""
+    def fetch(client, ctx):
+        async def rescan():
+            return result
+        client.app.state.rescan = rescan
+        return client.post("/ui/repos/rescan", headers=same_origin_headers() | FORM).text
+    return fetch
+
+
 def unreadable_task_page(client, ctx):
     with transaction(ctx.settings.db_path) as conn:
         conn.execute("INSERT INTO tasks (id, state, data) VALUES (?, 'queued', 'not json')", (TASK,))
@@ -219,6 +230,11 @@ PAGES: dict = {
     "clone, refused": (clone_post_page("not a repo", FakeGh), ()),
     "clone, gh failed": (clone_post_page("owner/repo", lambda: FakeGh(returncode=1, stderr=f"{DATA_PREFIX}gh")),
                          (f"{DATA_PREFIX}gh",)),
+    "rescanned": (rescan_post_page(RescanResult(started=(f"{DATA_PREFIX}new",), skipped={f"{DATA_PREFIX}bad": f"{DATA_PREFIX}why"})),
+                  (f"{DATA_PREFIX}new", f"{DATA_PREFIX}bad", f"{DATA_PREFIX}why")),
+    "rescanned, nothing new": (rescan_post_page(RescanResult()), ()),
+    "rescan, busy": (rescan_post_page(RescanResult(busy=True)), ()),
+    "rescan, failed": (rescan_post_page(RescanResult(failed=True)), ()),
     "retry, from scratch": (confirm_page(TaskState.FAILED, "retry"), (GOAL,)),
     "retry, keeping the plan": (confirm_page(TaskState.FAILED, "retry", **RETRY_FIELDS), (GOAL, f"{DATA_PREFIX}audit")),
     "merge": (merge_page(False), (GOAL, f"{DATA_PREFIX}audit")),

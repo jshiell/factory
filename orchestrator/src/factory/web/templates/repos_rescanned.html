@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+{% if busy %}
+<p>A rescan is already running.</p>
+{% elif failed %}
+<p>The rescan failed; see the server log.</p>
+{% else %}
+{% if started %}
+<p>Started: {{ started | join(", ") }}</p>
+{% endif %}
+{% if skipped %}
+<h2>Skipped</h2>
+<ul>
+{% for name, reason in skipped %}
+<li>{{ name }}: {{ reason }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if not started and not skipped %}
+<p>No new repos.</p>
+{% endif %}
+{% endif %}
+<p><a href="/ui/">Back to the task list</a></p>
+{% endblock %}

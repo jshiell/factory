@@ -806,6 +806,18 @@ async def _clone_locked(request: Request, spec: str, shown: str) -> HTMLResponse
         destination=str(destination), config_written=config_written and str(config_written), warning=warning))
 
 
+async def _rescan(request: Request) -> HTMLResponse:
+    try:
+        await _read_form(request)  # the button's form carries no fields; this refuses what the UI's pages would not send
+    except _BadForm:
+        return _bad_form_page()
+    result = await request.app.state.rescan()
+    skipped = [(name, _shown_error(reason)) for name, reason in sorted(result.skipped.items())]
+    return HTMLResponse(_TEMPLATES.get_template("repos_rescanned.html").render(
+        busy=result.busy, failed=result.failed, started=result.started, skipped=skipped),
+        status_code=409 if result.busy else 200)
+
+
 def _shown_error(text: str) -> str:
     return _safe(_truncated(text, _ERROR_LIMIT))
 
@@ -899,6 +911,7 @@ def repos_ui_routes() -> list[Route | Mount]:
     return [Route("/ui", _ui_without_slash, methods=["GET"]), Route("/ui/", _repos_index, methods=["GET"]),
             Route("/ui/tasks/new", _new_task_page, methods=["GET"]), Route("/ui/tasks/new", _new_task, methods=["POST"]),
             Route("/ui/repos/new", _clone_page, methods=["GET"]), Route("/ui/repos/new", _clone, methods=["POST"]),
+            Route("/ui/repos/rescan", _rescan, methods=["POST"]),
             Route("/ui/events", _repos_events, methods=["GET"]),
             Route("/ui/jobs", _repos_jobs_page, methods=["GET"]), Route("/ui/costs", _repos_costs_page, methods=["GET"]),
             Route("/ui/repos/{repo}/clean", _clean_page, methods=["GET"]),
