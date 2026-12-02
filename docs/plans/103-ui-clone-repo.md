@@ -133,3 +133,5 @@ What grounding found:
 - `test_clone_repo.py` and `test_init_config.py` (messages kept; new cases added).
 
 ## Deviations
+
+- Cycle 2 (36f66ad): the runner tests are in `tests/test_clone_runner.py`, not `test_clone_repo.py`, and the shared `FakeGh` lives in `tests/webclone.py`.

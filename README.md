@@ -21,7 +21,7 @@ factory serve                     # start the local server
 factory ui                        # prints a one-time login link; open it in the browser
 ```
 
-`clone` only takes GitHub repositories. To use another repo, put its checkout at `<home>/<name>/repo` yourself. Settings are in [Configuration](#configuration).
+`clone` only takes GitHub repositories (the browser can clone too: see Cloning a repo). To use another repo, put its checkout at `<home>/<name>/repo` yourself. Settings are in [Configuration](#configuration).
 
 The browser is the only task interface: create, answer, approve, advance and merge tasks there. Advancing is safe to re-run: it does whatever the current state calls for and stops at the next human gate, a failure, or its step cap. Agent spend is capped (see `cap_usd` in [Configuration](#configuration)) and every call is recorded in a ledger.
 
@@ -31,11 +31,11 @@ The browser is the only task interface: create, answer, approve, advance and mer
 - `git`, [`uv`](https://docs.astral.sh/uv/), Python 3.14
 - the `claude` CLI, logged in (OAuth). `ANTHROPIC_API_KEY` is stripped from the agents' environment on purpose (each harness names the secrets it reads in `secret_env`; every registered harness's secrets are stripped from every agent run and the gate, and their values redacted from evidence)
 - `nono` on `PATH`
-- `gh`, logged in, only for `factory clone`
+- `gh`, logged in, only for cloning (`factory clone` and the browser's clone form)
 
 ## Web UI
 
-The server also serves a browser page under `/ui`. From it you can create tasks, answer, approve or reject plans, and advance, rebase, merge, abandon, recover and retry tasks, and view costs, jobs and what `clean` would remove. It is always on and uses the same port.
+The server also serves a browser page under `/ui`. From it you can clone a repo, create tasks, answer, approve or reject plans, and advance, rebase, merge, abandon, recover and retry tasks, and view costs, jobs and what `clean` would remove. It is always on and uses the same port.
 
 - `factory ui` prints a login link that works once, within 5 minutes. `factory ui --host NAME` prints the same link with its host replaced by NAME, keeping the link's port (a link with no port gives `http://NAME`), for opening it from another machine. The CLI checks NAME itself: it must be a loopback name or in the CLI's own `server_allowed_hosts`, otherwise it prints a usage error, exits 2 and asks the server for nothing. The CLI's settings may differ from the running server's, in which case the link gets 403. The login code is not tied to a host, so the server is unchanged. Opening it shows a page with a link to the UI and sets an HttpOnly, SameSite=Strict cookie `factory_session_<port>`, scoped to `/ui`. A link-preview tool can use up the code; run `factory ui` again.
 - The page at `/ui/` lists each repo's tasks newest first, in one section per repo, marks the ones waiting on you, and updates live over server-sent events (`/ui/events`). Agent-written text in the list (goal, failure reason, task id, skipped names) is shown with control characters, invisible format characters and lone surrogates escaped, as on the task page.
@@ -116,7 +116,7 @@ The `sandbox` setting names the confinement mechanism for agent runs and the gat
 | Command | What it does |
 |---|---|
 | `init` | Write a commented global `<home>/factory.toml` template and the shared plugins directory. Needs no repo or server; refuses to overwrite an existing file |
-| `clone <repo>` | Clone a GitHub repository with `gh repo clone` into `<home>/<name>/repo`. Needs no repo or server. See "Cloning a repo" below |
+| `clone <repo>` | Clone a GitHub repository with `gh repo clone` into `<home>/<name>/repo`. Needs no repo or server; the browser has the same clone form. See "Cloning a repo" below |
 | `serve [--port N] [--host H]` | Run the local HTTP server (see [Remote access and security](#remote-access-and-security)) |
 | `ui [--host NAME]` | Print a one-time login link for the web UI; `--host` puts NAME in the link, for a browser on another machine (see [Web UI](#web-ui)) |
 | `eval-audit` | Run the auditor over 25 labelled changes (about $2) and compare with the last comparable run. See "Evaluating the auditor" below |
@@ -132,6 +132,7 @@ Exit codes: `0` ok, `1` refused or failed (the reason is printed), `2` usage err
 
 - **Accepted forms.** `owner/repo`, an https URL or `git@github.com:owner/repo`; other hosts are refused. A bare `owner/repo` follows `gh`'s `git_protocol` setting (ssh or https); a typed URL keeps its protocol; the success line shows the origin that was cloned. A fork gets only `origin`, no `upstream` remote.
 - **Where.** Needs no repo or server. It refuses an existing target and the names `_shared` and `factory.toml`. The home is `FACTORY_HOME`, then `~/.harness` (see Configuration); a repo's `.factory/factory.toml` and `--config` are ignored. A failed clone removes the directories it created.
+- **From the browser.** The "Clone repo" link on the index opens `/ui/repos/new`; it takes the same forms as the CLI and follows the same rules. After a successful clone it writes the global template to `<home>/factory.toml` (and creates `<home>/_shared/plugins`) only if that file is missing; the CLI `factory clone` does not. The clone runs in the request with a 300 second timeout, one at a time (a second one gets 409), and a failure shows `gh`'s error text and writes nothing. Restart the server (`factory serve`) to pick up the new repo. A running clone delays server shutdown until it finishes or times out. Anyone with a UI session can make the server clone any GitHub repository `gh` can reach, using your `gh` login; the session is the trust boundary.
 - **After cloning.** Tasks work at the repo root by default (`project_subdir = "."`). To work in a subdirectory, set `project_subdir` in `.factory/factory.toml` at the clone's root, then run `factory` from inside the clone or with `--repo NAME`.
 
 ### Evaluating the auditor
