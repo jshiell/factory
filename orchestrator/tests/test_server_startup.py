@@ -121,7 +121,7 @@ def test_old_file_records_stop_the_start_and_leave_jobs_alone_until_the_director
     (ctx.settings.state_dir / "procs").mkdir()
     (ctx.settings.state_dir / "procs" / leftover).write_text("{}")
 
-    with pytest.raises(StartRefused, match=r"no agent process is still alive, then delete the directory .*procs and start again; nothing changed"), claim_state_dir(ctx):
+    with pytest.raises(StartRefused, match=r"no agent process is still alive, then delete the directory .*procs and rescan or start again; nothing changed"), claim_state_dir(ctx):
         pass
 
     assert ctx.reaped == [] and jobs.get(running.id).state == "running"

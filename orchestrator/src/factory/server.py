@@ -56,7 +56,7 @@ from factory.sqlite_process_records import SqliteProcessRecords
 from factory.stages import stage_config
 from factory.store import TaskNotFound, task_to_dict
 from factory.task import InvalidTransition, TaskState
-from factory.textsafe import log_failure
+from factory.textsafe import WITHHELD_REASON, log_failure
 from factory.waiver import InvalidWaiver, note_lines
 from factory.web.auth import LoginCodes, Sessions, session_cookie_name
 from factory.web.changes import TaskChanges
@@ -676,7 +676,7 @@ def claim_state_dir(ctx):
             leftovers = leftover_file_records(state_dir)
             if leftovers:
                 raise StartRefused(f"old process records in {leftovers[0].parent} ({', '.join(p.name for p in leftovers)}); "
-                                   f"check that no agent process is still alive, then delete the directory {leftovers[0].parent} and start again; nothing changed")
+                                   f"check that no agent process is still alive, then delete the directory {leftovers[0].parent} and rescan or start again; nothing changed")
             try:
                 reaped = ctx.reap(SqliteProcessRecords(ctx.settings.db_path))
             except ReapUncertain as uncertain:
@@ -687,10 +687,43 @@ def claim_state_dir(ctx):
         raise StartRefused("another factory run holds the lock") from None
 
 
-@dataclass(frozen=True)
 class Claimed:
-    registry: RepoRegistry
-    reaped: dict
+    """What a serve owns: the registry, the reap results, and the stack that holds every claimed state dir."""
+
+    def __init__(self, stack: ExitStack, registry: RepoRegistry, reaped: dict):
+        self._stack = stack
+        self.registry = registry
+        self.reaped = reaped
+        self._claimed: dict = {}
+        self._closed = False
+
+    def _claim_all(self, contexts: dict, skipped: dict[str, str]) -> tuple[dict, dict[str, str], dict]:
+        """Claim each context not yet claimed; return every one claimed but not wired, the skips, and the new reaps."""
+        started, skips, new_reaps = {}, dict(skipped), {}
+        for name, context in sorted(contexts.items()):
+            if name in self._claimed:
+                started[name] = self._claimed[name]
+                continue
+            try:
+                new_reaps[name] = self._stack.enter_context(claim_state_dir(context))
+            except StartRefused as refused:
+                skips[name] = str(refused)
+            except Exception as error:
+                log_failure(f"claim repo {name}", error)
+                skips[name] = WITHHELD_REASON
+            else:
+                self._claimed[name] = started[name] = context
+        return started, skips, new_reaps
+
+    def claim_more(self, contexts: dict, skipped: dict[str, str]) -> tuple[dict, dict[str, str], dict]:
+        """Claim repos found after startup on the serve's stack. Returns the repos claimed and not yet wired,
+        the skipped ones, and the reap results of the new claims. A repo already wired is ignored."""
+        if self._closed:
+            raise StartRefused("the server is shutting down")
+        wired = set(self.registry.started_names)
+        started, skips, new_reaps = self._claim_all({n: c for n, c in contexts.items() if n not in wired}, skipped)
+        self.reaped.update(new_reaps)
+        return started, skips, new_reaps
 
 
 @contextmanager
@@ -699,14 +732,13 @@ def claim_server(server_dir, contexts: dict, skipped: dict[str, str]):
     is skipped with its reason; the others start."""
     try:
         with state_lock(server_dir), ExitStack() as stack:
-            started, reaped, skipped = {}, {}, dict(skipped)
-            for name, context in sorted(contexts.items()):
-                try:
-                    reaped[name] = stack.enter_context(claim_state_dir(context))
-                except StartRefused as refused:
-                    skipped[name] = str(refused)
-                else:
-                    started[name] = context
-            yield Claimed(RepoRegistry(started, skipped), reaped)
+            claimed = Claimed(stack, RepoRegistry({}, {}), {})
+            started, skips, reaped = claimed._claim_all(contexts, skipped)
+            claimed.reaped.update(reaped)
+            claimed.registry.add(started, skips)
+            try:
+                yield claimed
+            finally:
+                claimed._closed = True
     except AlreadyRunning:
         raise StartRefused("another factory server holds the lock; nothing changed") from None

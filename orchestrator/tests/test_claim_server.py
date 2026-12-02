@@ -106,3 +106,66 @@ def test_the_reaped_processes_are_reported_per_repo(home):
 
     with claim_server(home / "_server", {"a": context}, {}) as claimed:
         assert claimed.reaped == {"a": reaped}
+
+
+def test_claim_more_claims_a_new_repo_and_holds_its_lock_until_the_server_exits(home):
+    late = make_ctx(home, "b")
+
+    with claim_server(home / "_server", {}, {}) as claimed:
+        started, skipped, reaped = claimed.claim_more({"b": late}, {"x": "why"})
+
+        assert started == {"b": late} and skipped == {"x": "why"}
+        assert list(reaped) == ["b"] and claimed.reaped["b"] is reaped["b"]
+        assert len(late.reaped) == 1
+        with pytest.raises(AlreadyRunning), state_lock(late.settings.state_dir):
+            pass
+
+    with state_lock(late.settings.state_dir):
+        pass
+
+
+def test_claim_more_ignores_a_wired_repo_and_does_not_claim_an_unwired_one_twice(home):
+    first, second = make_ctx(home, "a"), make_ctx(home, "b")
+
+    with claim_server(home / "_server", {"a": first}, {}) as claimed:
+        assert claimed.claim_more({"a": first}, {})[0] == {}
+        assert len(first.reaped) == 1
+
+        assert claimed.claim_more({"b": second}, {})[0] == {"b": second}
+        again = claimed.claim_more({"b": second}, {})
+
+        assert again[0] == {"b": second} and again[2] == {}
+        assert len(second.reaped) == 1
+
+
+def test_claim_more_skips_a_repo_whose_lock_is_held_and_claims_the_others(home):
+    busy, free = make_ctx(home, "busy"), make_ctx(home, "free")
+
+    with claim_server(home / "_server", {}, {}) as claimed, state_lock(busy.settings.state_dir):
+        started, skipped, _ = claimed.claim_more({"busy": busy, "free": free}, {})
+
+    assert started == {"free": free}
+    assert "holds the lock" in skipped["busy"]
+
+
+def test_claim_more_gives_a_generic_reason_for_an_unexpected_failure_and_the_others_carry_on(home):
+    broken, fine = make_ctx(home, "broken"), make_ctx(home, "fine")
+
+    def explode(directory):
+        raise OSError("secret /private/path")
+
+    broken.reap = explode
+
+    with claim_server(home / "_server", {}, {}) as claimed:
+        started, skipped, _ = claimed.claim_more({"broken": broken, "fine": fine}, {})
+
+    assert started == {"fine": fine}
+    assert skipped["broken"] and "/private/path" not in skipped["broken"]
+
+
+def test_claim_more_refuses_after_the_server_has_exited(home):
+    with claim_server(home / "_server", {}, {}) as claimed:
+        pass
+
+    with pytest.raises(StartRefused):
+        claimed.claim_more({"b": make_ctx(home, "b")}, {})
