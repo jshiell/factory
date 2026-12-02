@@ -496,16 +496,20 @@ def _build_repos_app(registry: RepoRegistry, clock=datetime.now) -> Starlette:
     changes, stopping, runner = TaskChanges(), StopRequest(), JobRunner()
     mounts = [Route("/repos", _list_repos, methods=["GET"]), Route("/ui-login-codes", _ui_login_code, methods=["POST"])]
     repos = {}
-    for name in registry.started_names:
-        ctx = registry.get(name)
+
+    def start_repo(name, ctx) -> Mount:
+        """Wire one repo: its job store, API routes and `repos` entry; the Mount is for the caller to publish."""
         jobs = JobStore(ctx.settings.db_path, on_change=changes.notify)
         if hasattr(ctx.store, "subscribe"):
             ctx.store.subscribe(changes.notify)
         api = api_routes(ctx, jobs, _BoundRunner(runner, jobs))
         repos[name] = SimpleNamespace(store=ctx.store, ledger=ctx.ledger, jobs=jobs, actions=api.actions, settings=ctx.settings,
                                       clean_preview=api.clean_preview, enqueue_clean=api.enqueue_clean)
-        mounts.append(Mount(f"/repos/{name}", routes=api.routes))
-    mounts += [*repos_ui_routes(), Route("/repos/{repo}", _no_such_repo_route), Route("/repos/{repo}/{rest:path}", _no_such_repo_route)]
+        return Mount(f"/repos/{name}", routes=api.routes)
+
+    mounts += [start_repo(name, registry.get(name)) for name in registry.started_names]
+    catch_all = Route("/repos/{repo}", _no_such_repo_route)
+    mounts += [*repos_ui_routes(), catch_all, Route("/repos/{repo}/{rest:path}", _no_such_repo_route)]
     app = Starlette(lifespan=_lifespan(changes, stopping, runner), routes=mounts,
                     exception_handlers={**_EXCEPTION_HANDLERS, UnknownRepo: _unknown_repo})
     app.state.runner, app.state.changes, app.state.stopping = runner, changes, stopping
