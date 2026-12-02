@@ -1,9 +1,13 @@
+import os
 import re
 import subprocess
 from contextlib import suppress
 from pathlib import Path
 
+from factory.process import kill_tree
 from factory.settings import harness_home
+
+CLONE_TIMEOUT_SECONDS = 300
 
 _SPEC = re.compile(
     r"(?P<prefix>(?i:https://github\.com/|git@github\.com:))?"
@@ -48,6 +52,24 @@ def gh_target(spec: str) -> str:
 
 def _run(argv, **kwargs):
     return subprocess.run(argv, **kwargs)
+
+
+def run_with_timeout(argv, timeout=CLONE_TIMEOUT_SECONDS, **kwargs):
+    """Run argv with no prompts and no terminal; on timeout kill its whole tree and re-raise TimeoutExpired."""
+    if kwargs.pop("capture_output", True):
+        kwargs.setdefault("stdout", subprocess.PIPE)
+        kwargs.setdefault("stderr", subprocess.PIPE)
+    kwargs.setdefault("text", True)
+    kwargs.setdefault("errors", "replace")
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GH_PROMPT_DISABLED": "1"}
+    with subprocess.Popen(argv, start_new_session=True, env=env, **kwargs) as child:
+        try:
+            out, err = child.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            kill_tree(child.pid)
+            child.communicate()
+            raise
+        return subprocess.CompletedProcess(argv, child.returncode, out, err)
 
 
 def clone_repository(spec: str, io, run=_run) -> int:
