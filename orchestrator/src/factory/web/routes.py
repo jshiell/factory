@@ -19,7 +19,7 @@ from factory import answer_questions, approve_plan, service
 from factory.abandon_task import can_abandon
 from factory.advance import can_advance
 from factory.audit_gaps import gaps_to_carry
-from factory.clone_repo import clone_repository, github_slug
+from factory.clone_repo import RepositoryError, clone_repository, github_slug
 from factory.diagnose_task import can_diagnose
 from factory.digest import plan_digest
 from factory.failure_codes import explain
@@ -30,7 +30,7 @@ from factory.rebase_task import can_rebase
 from factory.recover_task import can_recover
 from factory.retry_task import RetryRefused, can_retry
 from factory.review_notes import capped_findings, dropped_required_warning
-from factory.settings import harness_home
+from factory.settings import SettingsError, harness_home
 from factory.store import TaskNotFound
 from factory.task import InvalidTransition, Task, TaskState
 from factory.textsafe import escape_control
@@ -771,16 +771,43 @@ async def _clone(request: Request) -> HTMLResponse:
             raise _BadForm
     except _BadForm:
         return _bad_form_page()
-    io = SimpleNamespace(stdout=StringIO(), stderr=StringIO())
-    await asyncio.to_thread(clone_repository, repository.strip(), io, request.app.state.clone_run)
-    destination = harness_home() / github_slug(repository.strip())[1] / "repo"
-    config_written, warning = None, None
+    shown = repository.encode(errors="replace").decode()  # a lone surrogate cannot be written to the response
+    spec = repository.strip()
+    if not spec:
+        return _clone_page_with("The repository cannot be blank.", shown, status_code=422)
+    lock = request.app.state.clone_lock
+    if not lock.acquire(blocking=False):
+        return _clone_page_with("A clone is already running.", shown, status_code=409)
     try:
-        config_written = ensure_global_config()
-    except OSError:
-        warning = "Could not write the global configuration."
+        return await _clone_locked(request, spec, shown)
+    finally:
+        lock.release()
+
+
+async def _clone_locked(request: Request, spec: str, shown: str) -> HTMLResponse:
+    io = SimpleNamespace(stdout=StringIO(), stderr=StringIO())
+    try:
+        github_slug(spec)
+        code = await asyncio.to_thread(clone_repository, spec, io, request.app.state.clone_run)
+        if code != 0:
+            reason = io.stderr.getvalue().strip() or "The clone failed."
+            return _clone_page_with(_shown_error(reason), shown, status_code=409)
+        destination = harness_home() / github_slug(spec)[1] / "repo"
+        config_written, warning = None, None
+        try:
+            config_written = ensure_global_config()
+        except OSError:
+            warning = "Could not write the global configuration."
+    except RepositoryError as error:
+        return _clone_page_with(_shown_error(_as_sentence(str(error))), shown, status_code=422)
+    except SettingsError as error:
+        return _clone_page_with(_shown_error(_as_sentence(str(error))), shown, status_code=409)
     return HTMLResponse(_TEMPLATES.get_template("repo_cloned.html").render(
         destination=str(destination), config_written=config_written and str(config_written), warning=warning))
+
+
+def _shown_error(text: str) -> str:
+    return _safe(_truncated(text, _ERROR_LIMIT))
 
 
 def _as_sentence(text: str) -> str:
