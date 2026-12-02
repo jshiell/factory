@@ -173,3 +173,4 @@ What grounding found:
 - 3bd34cd: the result page names the started repos instead of linking them, because the UI has no per-repo page; the index already shows them.
 - d34950e: `repos_new.html` now says "It is served once the server rescans for repos." in place of "after the next restart".
 - The `docs/todo.md` item named plan 103; it is ticked as plan 104 (file not committed).
+- d34950e: the clone result page says "The repo is now served." without a link, for the same reason as 3bd34cd (no per-repo page).
