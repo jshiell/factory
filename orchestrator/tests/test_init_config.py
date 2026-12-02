@@ -4,7 +4,7 @@ import re
 import pytest
 
 from factory.cli import IO
-from factory.init_config import TEMPLATE, init_global_config
+from factory.init_config import TEMPLATE, ensure_global_config, init_global_config
 from factory.settings import load_repo_settings
 
 
@@ -77,3 +77,20 @@ def test_init_leaves_existing_plugins_alone_when_it_refuses(harness):
     run_init()
 
     assert (harness / "_shared" / "plugins" / "keep").is_dir()
+
+
+def test_ensure_global_config_writes_the_template_and_plugins_directory_when_missing(harness):
+    path = ensure_global_config()
+
+    assert path == harness / "factory.toml"
+    assert path.read_text() == TEMPLATE
+    assert (harness / "_shared" / "plugins").is_dir()
+
+
+def test_ensure_global_config_leaves_an_existing_file_alone_and_returns_none(harness):
+    harness.mkdir()
+    (harness / "factory.toml").write_text('model = "opus"\n')
+
+    assert ensure_global_config() is None
+    assert (harness / "factory.toml").read_text() == 'model = "opus"\n'
+    assert not (harness / "_shared").exists()

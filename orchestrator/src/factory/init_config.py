@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from factory.settings import global_config_path
 
 TEMPLATE = '''\
@@ -40,15 +42,23 @@ TEMPLATE = '''\
 '''
 
 
-def init_global_config(io) -> int:
+def ensure_global_config() -> Path | None:
+    """Write the template and the shared plugins directory unless the global config exists; the path written, else None."""
     path = global_config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         with path.open("x") as file:
             file.write(TEMPLATE)
     except FileExistsError:
-        print(f"{path} already exists; not overwriting", file=io.stderr)
-        return 1
+        return None
     (path.parent / "_shared" / "plugins").mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def init_global_config(io) -> int:
+    path = ensure_global_config()
+    if path is None:
+        print(f"{global_config_path()} already exists; not overwriting", file=io.stderr)
+        return 1
     print(f"wrote {path}", file=io.stdout)
     return 0
