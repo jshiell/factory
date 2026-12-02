@@ -96,6 +96,8 @@ class ServerContext:
 
     settings: GlobalSettings
     load_repos: Callable[[], tuple[dict[str, Context], dict[str, str]]]
+    # Like `load_repos`, but leaves out the repos already running (the names it is given); None means no rescan.
+    rescan_repos: Callable[[frozenset[str]], tuple[dict[str, Context], dict[str, str]]] | None = None
     serve: Callable[[object, str, int], None] = _serve_with_uvicorn
     server: ServerClient | None = None
     clock: Callable[[], datetime] = datetime.now

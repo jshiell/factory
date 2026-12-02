@@ -270,10 +270,13 @@ def _repo_context(config: Path | None, repo_option: str | None) -> Context:
     return build_context(settings, name)
 
 
-def _load_repos(home: Path) -> tuple[dict[str, Context], dict[str, str]]:
+def _load_repos(home: Path, skip: frozenset[str] = frozenset()) -> tuple[dict[str, Context], dict[str, str]]:
+    """A context for every repo under the home, except the names in `skip` (repos a server already runs)."""
     found = discover_repos(home)
     contexts, skipped = {}, dict(found.problems)
     for name in found.names:
+        if name in skip:
+            continue
         try:
             settings = load_repo_settings(home, name)
             for warning in settings.warnings:
@@ -286,7 +289,12 @@ def _load_repos(home: Path) -> tuple[dict[str, Context], dict[str, str]]:
 
 def _server_context() -> ServerContext:
     settings = load_global_settings()
-    return ServerContext(settings, lambda: _load_repos(settings.home), server=_server_client(settings))
+    return ServerContext(
+        settings,
+        lambda: _load_repos(settings.home),
+        server=_server_client(settings),
+        rescan_repos=lambda skip: _load_repos(settings.home, skip),
+    )
 
 
 def run() -> None:
