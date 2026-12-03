@@ -163,6 +163,19 @@ def test_claim_more_gives_a_generic_reason_for_an_unexpected_failure_and_the_oth
     assert skipped["broken"] and "/private/path" not in skipped["broken"]
 
 
+def test_an_unexpected_failure_at_startup_skips_that_repo_with_a_generic_reason_and_the_others_start(home):
+    broken, fine = make_ctx(home, "broken"), make_ctx(home, "fine")
+
+    def explode(directory):
+        raise OSError("secret /private/path")
+
+    broken.reap = explode
+
+    with claim_server(home / "_server", {"broken": broken, "fine": fine}, {}) as claimed:
+        assert claimed.registry.started_names == ("fine",)
+        assert claimed.registry.skipped["broken"] and "/private/path" not in claimed.registry.skipped["broken"]
+
+
 def test_claim_more_refuses_after_the_server_has_exited(home):
     with claim_server(home / "_server", {}, {}) as claimed:
         pass
