@@ -70,6 +70,14 @@ def test_a_long_skip_reason_is_capped(client, rescan):
     assert len(post(client).text) < 20_000
 
 
+def test_a_skipped_name_with_control_characters_is_shown_escaped(client, rescan):
+    rescan.result = RescanResult(skipped={"bad\x1b[31mname": "why"})
+
+    text = post(client).text
+
+    assert "\x1b" not in text
+
+
 def test_a_rescan_already_running_is_409_and_says_so(client, rescan):
     rescan.result = RescanResult(busy=True)
 

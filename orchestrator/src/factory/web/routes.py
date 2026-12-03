@@ -815,7 +815,7 @@ async def _rescan(request: Request) -> HTMLResponse:
     except _BadForm:
         return _bad_form_page()
     result = await request.app.state.rescan()
-    skipped = [(name, _shown_error(reason)) for name, reason in sorted(result.skipped.items())]
+    skipped = [(_shown_error(name), _shown_error(reason)) for name, reason in sorted(result.skipped.items())]
     return HTMLResponse(_TEMPLATES.get_template("repos_rescanned.html").render(
         busy=result.busy, failed=result.failed, started=result.started, skipped=skipped),
         status_code=409 if result.busy else 200)
